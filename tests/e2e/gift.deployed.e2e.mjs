@@ -28,7 +28,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const BASE = (process.env.E2E_BASE_URL || '').replace(/\/+$/, '');
-if (!/^https:\/\//.test(BASE)) throw new Error('Set E2E_BASE_URL to the deployment, e.g. https://readmode.vercel.app');
+if (!/^https:\/\//.test(BASE)) throw new Error('Set E2E_BASE_URL to the deployment, e.g. https://readmood-v2.vercel.app');
 const keyFile = process.env.E2E_SERVICE_ACCOUNT_FILE;
 if (!keyFile) throw new Error('Set E2E_SERVICE_ACCOUNT_FILE to the service-account key (keep it outside the repo).');
 const sa = JSON.parse(readFileSync(keyFile, 'utf8'));

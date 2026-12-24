@@ -74,7 +74,7 @@
         },
         {
           "key": "Access-Control-Allow-Origin",
-          "value": "https://readmode.vercel.app"
+          "value": "https://readmood-v2.vercel.app"
         }
       ]
     },

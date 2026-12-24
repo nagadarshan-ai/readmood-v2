@@ -8,13 +8,13 @@ describe('siteUrlFor', () => {
     expect(siteUrlFor(req('evil.example'), { APP_URL: 'https://readmood.app/' })).toBe('https://readmood.app');
   });
   it('accepts the default site and listed hosts', () => {
-    expect(siteUrlFor(req('readmode.vercel.app'), {})).toBe('https://readmode.vercel.app');
+    expect(siteUrlFor(req('readmood-v2.vercel.app'), {})).toBe('https://readmood-v2.vercel.app');
     expect(siteUrlFor(req('readmood.app'), { AUTH_EMAIL_HOSTS: 'readmood.app, www.readmood.app' })).toBe('https://readmood.app');
   });
   it('never uses an attacker-chosen host', () => {
-    expect(siteUrlFor(req('evil.example'), {})).toBe('https://readmode.vercel.app');
-    expect(siteUrlFor(req('readmode.vercel.app', { 'x-forwarded-host': 'evil.example' }), {})).toBe('https://readmode.vercel.app');
-    expect(siteUrlFor(req('localhost:3000'), { VERCEL: '1' })).toBe('https://readmode.vercel.app');
+    expect(siteUrlFor(req('evil.example'), {})).toBe('https://readmood-v2.vercel.app');
+    expect(siteUrlFor(req('readmood-v2.vercel.app', { 'x-forwarded-host': 'evil.example' }), {})).toBe('https://readmood-v2.vercel.app');
+    expect(siteUrlFor(req('localhost:3000'), { VERCEL: '1' })).toBe('https://readmood-v2.vercel.app');
   });
 });
 

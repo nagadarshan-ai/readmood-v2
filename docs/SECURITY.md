@@ -12,7 +12,7 @@ What protects ReadMood, how to check it, and what is still to do. Last reviewed 
 | X-Content-Type-Options | `nosniff` | `nosniff` | `nosniff` |
 | Referrer-Policy | `strict-origin-when-cross-origin` (`/auth/action`: `no-referrer`) | `no-referrer` | `strict-origin-when-cross-origin` |
 | Permissions-Policy | camera, microphone, geolocation, payment, usb, interest-cohort off | same | same |
-| Access-Control-Allow-Origin | `https://readmode.vercel.app` (replaces Vercel's default `*`) | — | only for allowed origins (below) |
+| Access-Control-Allow-Origin | `https://readmood-v2.vercel.app` (replaces Vercel's default `*`) | — | only for allowed origins (below) |
 
 ### CSP: what it allows
 
@@ -28,15 +28,15 @@ What protects ReadMood, how to check it, and what is still to do. Last reviewed 
 ### Checking the headers
 
 ```bash
-curl -sI https://readmode.vercel.app/ | grep -iE 'content-security|x-frame|x-content-type|referrer|permissions|access-control|strict-transport'
-curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: https://evil.example' https://readmode.vercel.app/api/health   # 403
+curl -sI https://readmood-v2.vercel.app/ | grep -iE 'content-security|x-frame|x-content-type|referrer|permissions|access-control|strict-transport'
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: https://evil.example' https://readmood-v2.vercel.app/api/health   # 403
 ```
 
 ## 2. CORS and the API guard (`server/guard.ts`)
 
 Every `/api` function is wrapped by `guarded()`:
 
-- **Origin:** allowed if it is the page's own origin, `https://readmode.vercel.app`, `APP_URL`, this deployment's preview URLs (`VERCEL_URL`, `VERCEL_BRANCH_URL`), or `http://localhost:*` outside production. Any other `Origin` → `403` with no CORS headers. Requests without an `Origin` (same-origin GETs, curl, Vercel Cron) pass.
+- **Origin:** allowed if it is the page's own origin, `https://readmood-v2.vercel.app`, `APP_URL`, this deployment's preview URLs (`VERCEL_URL`, `VERCEL_BRANCH_URL`), or `http://localhost:*` outside production. Any other `Origin` → `403` with no CORS headers. Requests without an `Origin` (same-origin GETs, curl, Vercel Cron) pass.
 - **Body size:** `413` above 16 KB (64 KB for the recommendation pipeline).
 - **Errors:** anything unexpected → `500 {"error":"Something went wrong…"}`; never a stack trace or internal message.
 
@@ -80,7 +80,7 @@ npx firebase deploy --only firestore:rules,storage --project readmood-v2
 - `gitleaks` (8.18.4) over the whole git history: **no secrets**. Two allowlisted non-secrets (`.gitleaks.toml`): the Firebase *web* config (public by design) and a fake test cron secret. CI runs gitleaks on every push.
 - Client bundle: only the Firebase web API key (public). No service-account, Sarvam, SMTP, cron, HMAC or salt values. The only `VITE_` variables are `VITE_USE_FIREBASE_EMULATORS` and `VITE_APPCHECK_SITE_KEY` (a public reCAPTCHA site key).
 - `.env.local` and `service-account.json` hold real credentials locally; both are gitignored and were never committed.
-- **Recommended:** restrict the Firebase web API key in Google Cloud → Credentials (HTTP referrers `readmode.vercel.app/*` and your preview domains; APIs: Identity Toolkit, Token Service, Cloud Firestore, Firebase App Check).
+- **Recommended:** restrict the Firebase web API key in Google Cloud → Credentials (HTTP referrers `readmood-v2.vercel.app/*` and your preview domains; APIs: Identity Toolkit, Token Service, Cloud Firestore, Firebase App Check).
 
 ## 5. Dependencies
 

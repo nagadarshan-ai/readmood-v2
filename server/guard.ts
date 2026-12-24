@@ -12,7 +12,7 @@
  */
 import type { HttpHandler, HttpRequest, HttpResponse } from './http.ts';
 
-export const PRODUCTION_ORIGIN = 'https://readmode.vercel.app';
+export const PRODUCTION_ORIGIN = 'https://readmood-v2.vercel.app';
 export const DEFAULT_MAX_BODY_BYTES = 16 * 1024;
 
 const ALLOWED_METHODS = 'GET, HEAD, POST, DELETE, OPTIONS';
