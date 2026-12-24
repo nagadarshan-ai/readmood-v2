@@ -680,8 +680,7 @@ export async function logProgressSession(
   mood?: SessionMoodInput,
   bookOverride?: Book
 ): Promise<{ item: ShelfItem; session: ReadingSession | null }> {
-  const allBooks = [...CATALOG_BOOKS, ...getLocalCustomBooks()];
-  const book = bookOverride || allBooks.find((b) => b.id === bookId);
+  const book = bookOverride || findLocalBook(bookId);
   const totalPages = book ? book.pages : 300;
   const newPages = Math.min(Math.max(0, pagesRead), totalPages);
   const now = utcDay();

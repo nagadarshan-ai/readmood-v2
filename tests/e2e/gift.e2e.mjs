@@ -61,8 +61,9 @@ try {
   process.exit(1);
 } catch {}
 
-// Start tsx with node directly (no shell/npx wrapper), so server.pid is the real root of the process tree.
-const server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server.ts'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+// Run node directly (no shell/npx wrapper), so server.pid is the real root of the process tree.
+// fillCatalog.ts gives the server test books to suggest.
+const server = spawn(process.execPath, ['--import', 'tsx', '--import', './tests/e2e/fillCatalog.ts', 'server.ts'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stdout.on('data', () => {});
 server.stderr.on('data', () => {});
 

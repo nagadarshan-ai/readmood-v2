@@ -1,9 +1,10 @@
 /**
  * Recommendation pipeline (getPipelineRecommendations): normal mood queries
- * return books, and every external dependency can fail without the reader
- * getting an empty screen. `fetch` is stubbed, for Sarvam and the catalogues: no network.
+ * return books, a failing book API is worked around, and a failing or missing
+ * Sarvam is reported as such rather than hidden. `fetch` is stubbed, for Sarvam and the catalogues: no network.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_BOOKS } from '../tests/fixtures/books.ts';
 
 /** Stands in for Sarvam's chat endpoint: gets the request body, returns a response. */
 const sarvam = vi.fn();
@@ -38,6 +39,10 @@ function googleBooksFor(url: string) {
 
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
+const PICKS = Array.from({ length: 12 }, (_, i) => ({ title: `Quiet Harbour ${i + 1}`, author: 'Some Author', reason: `Calm reason ${i + 1}.` }));
+const sarvamPicks = () => sarvam.mockResolvedValue(answer(JSON.stringify({ books: PICKS })));
+const WITH_SARVAM = { SARVAM_API_KEY: 'test-key' };
+
 async function load(env: Partial<Record<(typeof ENV)[number], string>> = {}) {
   for (const k of ENV) delete process.env[k];
   Object.assign(process.env, env);
@@ -62,17 +67,16 @@ afterEach(() => {
 
 describe('getPipelineRecommendations', () => {
   it('normal mood query with Sarvam: returns the books Sarvam picked, verified by Google Books', async () => {
-    const picks = Array.from({ length: 12 }, (_, i) => ({ title: `Quiet Harbour ${i + 1}`, author: 'Some Author', reason: `Calm reason ${i + 1}.` }));
-    sarvam.mockResolvedValue(answer(JSON.stringify({ books: picks })));
+    sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
     const { getPipelineRecommendations } = await load({ SARVAM_API_KEY: 'test-key', GOOGLE_BOOKS_API_KEY: 'books-key' });
 
     const out = await getPipelineRecommendations('I feel stressed and want something calm');
 
-    expect(out).toMatchObject({ success: true, needsClarification: false });
+    expect(out).toMatchObject({ success: true, needsClarification: false, noBooksYet: false });
     expect(out.recommendations).toHaveLength(12);
     expect(out.candidateCount).toBe(12);
-    expect(out.recommendations.map((r) => r.book.title)).toEqual(picks.map((p) => p.title));
+    expect(out.recommendations.map((r) => r.book.title)).toEqual(PICKS.map((p) => p.title));
     for (const r of out.recommendations) {
       expect(r.book.id).toMatch(/^gb_/);
       expect(r.book.coverUrl).toMatch(/^https:\/\//);
@@ -88,21 +92,28 @@ describe('getPipelineRecommendations', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('&key=books-key');
   });
 
-  it('no Sarvam key: uses the built-in mood lists and never calls Sarvam', async () => {
-    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+  it('no Sarvam key and an empty catalogue: says there are no books yet, without calling anything', async () => {
     const { getPipelineRecommendations } = await load({ GOOGLE_BOOKS_API_KEY: 'books-key' });
 
     const out = await getPipelineRecommendations('I am sad and need cheering up');
 
-    expect(out.success).toBe(true);
-    expect(out.recommendations.length).toBeGreaterThanOrEqual(6);
-    expect(out.recommendations.map((r) => r.book.title)).toContain('A Man Called Ove');
+    expect(out).toMatchObject({ success: true, recommendations: [], candidateCount: 0, noBooksYet: true });
     expect(sarvam).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('no Sarvam key but books in the catalogue: no server picks, and not "no books yet"', async () => {
+    const { getPipelineRecommendations } = await load();
+    const { CATALOG_BOOKS } = await import('../src/api/catalog.ts');
+    CATALOG_BOOKS.push(TEST_BOOKS[0]); // this test's own copy: load() resets modules
+
+    expect(await getPipelineRecommendations('something calm')).toMatchObject({ recommendations: [], noBooksYet: false });
   });
 
   it('no Google Books key: still verifies books, without a key in the URL', async () => {
+    sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
-    const { getPipelineRecommendations, isGoogleBooksKeyConfigured } = await load();
+    const { getPipelineRecommendations, isGoogleBooksKeyConfigured } = await load(WITH_SARVAM);
 
     expect(isGoogleBooksKeyConfigured()).toBe(false);
     const out = await getPipelineRecommendations('something calm for a rainy evening');
@@ -113,9 +124,10 @@ describe('getPipelineRecommendations', () => {
     expect(urls.every((u) => !u.includes('key='))).toBe(true);
   });
 
-  it('no keys and every catalogue call failing: falls back to typographic book cards instead of nothing', async () => {
+  it('every book API failing: shows Sarvam\'s picks as typographic book cards instead of nothing', async () => {
+    sarvamPicks();
     fetchMock.mockRejectedValue(new Error('network down'));
-    const { getPipelineRecommendations } = await load();
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
     const out = await getPipelineRecommendations('I need a good laugh');
 
@@ -129,6 +141,7 @@ describe('getPipelineRecommendations', () => {
   });
 
   it('Google Books down but Open Library up: uses Open Library', async () => {
+    sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => {
       if (url.includes('googleapis.com')) return json({}, 503);
       if (url.includes('openlibrary.org')) {
@@ -137,7 +150,7 @@ describe('getPipelineRecommendations', () => {
       }
       return json({}, 404);
     });
-    const { getPipelineRecommendations } = await load();
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
     const out = await getPipelineRecommendations('I need a good laugh');
 
@@ -145,41 +158,34 @@ describe('getPipelineRecommendations', () => {
     expect(out.recommendations.every((r) => r.matchLabel === 'Good match')).toBe(true);
   });
 
-  it.each([429, 402, 403])('Sarvam refusing with %i: falls back to the built-in lists and pauses calls', async (status) => {
+  it.each([429, 402, 403])('Sarvam refusing with %i: reports a temporary failure and pauses calls', async (status) => {
     sarvam.mockResolvedValue(json({}, status));
-    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
-    const { getPipelineRecommendations } = await load({ SARVAM_API_KEY: 'test-key' });
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
-    const out = await getPipelineRecommendations('I am sad and need cheering up');
-    await getPipelineRecommendations('I need a good laugh');
-
-    expect(out.success).toBe(true);
-    expect(out.recommendations.map((r) => r.book.title)).toContain('A Man Called Ove');
+    await expect(getPipelineRecommendations('I am sad and need cheering up')).rejects.toMatchObject({ status: 503, code: 'picks_unavailable' });
+    await expect(getPipelineRecommendations('I need a good laugh')).rejects.toMatchObject({ status: 503 });
     expect(sarvam).toHaveBeenCalledTimes(1);
   });
 
-  it('Sarvam timing out: falls back, and never logs what the reader typed', async () => {
+  it('Sarvam timing out: reports a temporary failure, and never logs what the reader typed', async () => {
     sarvam.mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
-    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
-    const { getPipelineRecommendations } = await load({ SARVAM_API_KEY: 'test-key' });
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
-    const out = await getPipelineRecommendations('I am sad and need cheering up');
-    expect(out.recommendations.map((r) => r.book.title)).toContain('A Man Called Ove');
+    await expect(getPipelineRecommendations('I am sad and need cheering up')).rejects.toMatchObject({ status: 503 });
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('cheering up');
   });
 
-  it('Sarvam returning junk JSON: falls back to the built-in lists', async () => {
+  it('Sarvam returning junk JSON: reports a temporary failure', async () => {
     sarvam.mockResolvedValue(answer('not json at all'));
-    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
-    const { getPipelineRecommendations } = await load({ SARVAM_API_KEY: 'test-key' });
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
-    const out = await getPipelineRecommendations('I am sad and need cheering up');
-    expect(out.recommendations.map((r) => r.book.title)).toContain('A Man Called Ove');
+    await expect(getPipelineRecommendations('I am sad and need cheering up')).rejects.toMatchObject({ status: 503 });
   });
 
   it('caches a successful answer for the same query', async () => {
+    sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
-    const { getPipelineRecommendations } = await load();
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
     const first = await getPipelineRecommendations('Something calm');
     const calls = fetchMock.mock.calls.length;
@@ -192,12 +198,13 @@ describe('getPipelineRecommendations', () => {
   });
 
   it('drops study guides and summaries returned by the catalogue', async () => {
+    sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => {
       const body = googleBooksFor(url);
       body.items[0].volumeInfo.title = `Summary of ${body.items[0].volumeInfo.title}`;
       return json(body);
     });
-    const { getPipelineRecommendations } = await load();
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
     const out = await getPipelineRecommendations('I need a good laugh');
     expect(out.recommendations.every((r) => !/summary of/i.test(r.book.title))).toBe(true);
@@ -215,9 +222,9 @@ describe('getQuotes', () => {
     expect(out[0]).toEqual({ quote: 'Line 1.', author: 'Jane Austen', book: 'Emma', mood: 'calm' });
   });
 
-  it('uses the built-in quotes without a key', async () => {
+  it('has no quotes without a key', async () => {
     const { getQuotes } = await load();
-    expect((await getQuotes('calm', 'night')).length).toBeGreaterThanOrEqual(5);
+    expect(await getQuotes('calm', 'night')).toEqual([]);
     expect(sarvam).not.toHaveBeenCalled();
   });
 });

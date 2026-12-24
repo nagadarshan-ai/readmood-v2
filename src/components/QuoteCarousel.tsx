@@ -13,7 +13,7 @@ interface QuoteCarouselProps {
   onSelectMood: (mood: string) => void;
 }
 
-const CACHE_KEY = 'readmood_quotes_24h_v1';
+const CACHE_KEY = 'readmood_quotes_24h_v2';
 const CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export const QuoteCarousel: React.FC<QuoteCarouselProps> = ({ recentMood, onSelectMood }) => {
@@ -89,7 +89,10 @@ export const QuoteCarousel: React.FC<QuoteCarouselProps> = ({ recentMood, onSele
             // Ignore quota errors
           }
         } else {
-          if (isMounted) setHasFailed(true);
+          if (isMounted) {
+            setHasFailed(true);
+            setIsLoading(false);
+          }
         }
       } catch {
         if (isMounted) {

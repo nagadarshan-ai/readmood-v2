@@ -17,6 +17,7 @@ import { apiRoute, HttpError, HttpRequest, queryParam, readJsonBody } from '../h
 import { clientIp, enforceAppCheck, rateLimit, requireUser, requireVerifiedUser } from '../security.ts';
 import { getAdminFirestore } from '../firebaseAdmin.ts';
 import { suggestGiftBooks } from './books.ts';
+import { hasNoBooksYet } from '../core.ts';
 import { trackEvent } from '../analytics/track.ts';
 import {
   createGift,
@@ -83,6 +84,9 @@ export const suggestGiftHandler = apiRoute({
       bookId: body.bookId,
     });
     if (suggestions.length === 0) {
+      if (hasNoBooksYet()) {
+        throw new HttpError(503, "There are no books to gift yet. We're building a new collection, so please check back soon.", 'no_books_yet');
+      }
       throw new HttpError(503, "We couldn't find books right now. Please try again in a minute.", 'no_suggestions');
     }
     const draftId = await saveDraft({

@@ -20,6 +20,10 @@ vi.mock('../core.ts', async (importActual) => {
   };
 });
 
+// Test books in place of the real catalogue.
+vi.mock('../../src/api/catalog.ts', async () => ({ CATALOG_BOOKS: [...(await import('../../tests/fixtures/books.ts')).TEST_BOOKS] }));
+
+const { CATALOG_BOOKS } = await import('../../src/api/catalog.ts');
 const { bookReason, giftPipelineRequest, isVerifiedBook, suggestGiftBooks, toSnapshot } = await import('./books.ts');
 const { injectGiftMeta, renderGiftOgImage, isAppShell, fallbackShell } = await import('./preview.ts');
 
@@ -47,7 +51,7 @@ describe('isVerifiedBook / toSnapshot', () => {
     expect(isVerifiedBook({ id: 'rec_invented', title: 'Made Up' })).toBe(false);
     expect(isVerifiedBook({ id: 'custom-book-1', title: 'Mine' })).toBe(false);
     expect(isVerifiedBook(gb('abc', 'Real'))).toBe(true);
-    expect(isVerifiedBook({ id: 'book-7', title: 'Karvalo' })).toBe(true);
+    expect(isVerifiedBook({ id: 'test-3', title: 'The Coffee Estate' })).toBe(true);
   });
 
   it('keeps https store links only and computes the minimum INR price', () => {
@@ -122,6 +126,15 @@ describe('suggestGiftBooks', () => {
     const r = await suggestGiftBooks({ situation: 'loves gentle stories', language: 'Kannada' });
     expect(r.suggestions.length).toBe(3);
     expect(r.suggestions[0].book.language).toBe('Kannada');
+  });
+
+  it('suggests nothing, without failing, while the catalogue is empty and nothing live is found', async () => {
+    const books = CATALOG_BOOKS.splice(0);
+    try {
+      expect((await suggestGiftBooks({ situation: 'loves gentle stories' })).suggestions).toEqual([]);
+    } finally {
+      CATALOG_BOOKS.push(...books);
+    }
   });
 });
 

@@ -233,7 +233,9 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
             <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
               {filteredCatalog.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[var(--color-muted)]">
-                  No books found matching “{searchQuery}”. You can add it as a custom book!
+                  {searchQuery.trim()
+                    ? `No books found matching “${searchQuery}”. You can add it as a custom book!`
+                    : 'There are no books in the catalog yet. You can add your own with “Add Custom Book”.'}
                 </div>
               ) : (
                 filteredCatalog.map((b) => {
