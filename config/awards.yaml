@@ -1,0 +1,33 @@
+# Award works (section E4). QIDs verified against Wikidata on 2026-11-08.
+# `expand: true` also matches sub-awards (P279 / P361 / P31 chains), e.g. the
+# per-language "Sahitya Akademi Award in Malayalam".
+# `english_rule_c: true` marks the global awards used by English rule M1-c.
+# `via_laureate: true` means the award goes to a person; their notable works
+# (P800) count as award works (Nobel).
+version: 1
+awards:
+  sahitya_akademi:           {qid: Q172582,   expand: true}
+  sahitya_akademi_yuva:      {qid: Q24794329, expand: true}
+  sahitya_akademi_bal:       {qid: Q64623394, expand: true}
+  sahitya_akademi_translation: {qid: Q65092172, expand: true}
+  jnanpith:                  {qid: Q916783}
+  moortidevi:                {qid: Q13120106}
+  saraswati_samman:          {qid: Q3315931}
+  vyas_samman:               {qid: Q7943883}
+  jcb_prize:                 {qid: Q55074821}
+  crossword_book_award:      {qid: Q3562037, expand: true}
+  dsc_prize:                 {qid: Q5206124}
+  # State and language academies
+  kerala_sahitya_akademi:    {qid: Q13534426, expand: true}
+  karnataka_sahitya_academy: {qid: Q15721663, expand: true}
+  pampa_prashasti:           {qid: Q7129386}
+  vayalar:                   {qid: Q3429224}
+  odakkuzhal:                {qid: Q13110842}
+  ananda_puraskar:           {qid: Q4751308}
+  bankim_puraskar:           {qid: Q4856303}
+  rabindra_puraskar:         {qid: Q7278760}
+  # Global (English rule c)
+  booker_prize:              {qid: Q160082,  english_rule_c: true}
+  international_booker:      {qid: Q2052291}
+  pulitzer_fiction:          {qid: Q833633,  english_rule_c: true}
+  nobel_literature:          {qid: Q37922,   english_rule_c: true, via_laureate: true}

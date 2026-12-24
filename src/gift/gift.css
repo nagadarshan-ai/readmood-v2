@@ -1,0 +1,133 @@
+/* Gift a Mood — design system (scoped to .gift). Transform/opacity animation only. */
+
+.gift {
+  --g-paper: #f4efe6;
+  --g-card: #fffcf6;
+  --g-ink: #1b1a17;
+  --g-muted: #5e5a51;
+  --g-border: #e3d8c4;
+  --g-border-strong: #d9cdb8;
+  --g-accent: #b8472c;
+  --g-green: #2f6b4f;
+  --g-env-back: #ddcfb6;
+  --g-env-flap: #d3c2a3;
+  --g-env-left: #e6dac4;
+  --g-env-right: #e1d4bc;
+  --g-env-bottom: #ebe1ce;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--g-ink);
+  background: var(--g-paper);
+  -webkit-font-smoothing: antialiased;
+}
+.gift .f-serif { font-family: 'Fraunces', Georgia, serif; }
+.gift .f-hand { font-family: 'Caveat', 'Segoe Print', cursive; }
+
+/* Touch targets: at least 44px */
+.gift .tap { min-height: 44px; min-width: 44px; }
+
+.gift .g-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 56px; padding: 0 24px; border-radius: 14px;
+  font-weight: 600; font-size: 16px; cursor: pointer; border: 0;
+  transition: transform 120ms ease, opacity 120ms ease;
+  text-decoration: none;
+}
+.gift .g-btn:active { transform: scale(0.98); }
+.gift .g-btn:disabled { opacity: 0.5; cursor: default; }
+.gift .g-btn:focus-visible, .gift .tap:focus-visible, .gift textarea:focus-visible, .gift input:focus-visible {
+  outline: 2px solid var(--g-ink); outline-offset: 2px;
+}
+.gift .g-btn-ink { background: var(--g-ink); color: #fff8ef; }
+.gift .g-btn-accent { background: var(--g-accent); color: #fff8ef; }
+.gift .g-btn-wa { background: #25d366; color: #08361c; }
+.gift .g-btn-ghost { background: transparent; color: var(--g-ink); border: 1px solid var(--g-border-strong); min-height: 48px; }
+
+.gift .g-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  background: var(--g-card); border: 1px solid var(--g-border); font-size: 13px; color: var(--g-muted);
+}
+.gift .g-eyebrow { color: var(--g-accent); text-transform: uppercase; letter-spacing: 0.18em; font-size: 12px; font-weight: 600; }
+.gift .g-card { background: var(--g-card); border: 1px solid var(--g-border); border-radius: 16px; }
+.gift .g-field {
+  width: 100%; background: var(--g-card); border: 1px solid var(--g-border-strong); border-radius: 12px;
+  padding: 12px 14px; font-size: 16px; color: var(--g-ink); resize: vertical;
+}
+.gift .g-field::placeholder { color: #8f897d; }
+
+/* ---------------------------------------------------------------- Envelope */
+
+.env {
+  position: relative; width: 320px; height: 220px; perspective: 900px;
+  --rise: 0px;
+}
+.env > * { position: absolute; }
+.env-back { inset: 0; border-radius: 12px; background: var(--g-env-back); box-shadow: 0 18px 36px rgba(27, 26, 23, 0.14); }
+.env-flap {
+  left: 0; top: 0; width: 320px; height: 132px; background: var(--g-env-flap);
+  clip-path: path('M10 0 H310 Q320 0 313 8 L176 122 Q160 134 144 122 L7 8 Q0 0 10 0 Z');
+  transform-origin: 50% 0; transform: rotateX(0deg); z-index: 6;
+  transition: transform 650ms cubic-bezier(0.55, 0.05, 0.3, 1);
+}
+.env-card {
+  left: 22px; right: 22px; top: 16px; height: 188px; z-index: 3; background: var(--g-card);
+  border-radius: 10px; border: 1px solid var(--g-border);
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  transform: translateY(0); transition: transform 850ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Hidden while sealed so no sliver shows between the flap and the pocket folds. */
+.env[data-phase='sealed'] .env-card { opacity: 0; }
+.env-folds { inset: 0; z-index: 4; pointer-events: none; }
+.env-deco { inset: 0; z-index: 5; pointer-events: none; }
+.env-to { left: 22px; bottom: 16px; font-size: 26px; line-height: 1; }
+.env-stamp {
+  right: 18px; bottom: 16px; width: 44px; height: 54px; border: 2px dashed var(--g-muted); border-radius: 4px;
+  background: var(--g-card); display: flex; align-items: center; justify-content: center;
+}
+.env-postmark {
+  left: 22px; top: 98px; width: 74px; height: 74px; border-radius: 50%;
+  border: 1.5px solid rgba(94, 90, 81, 0.55); color: rgba(94, 90, 81, 0.85);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 8px; letter-spacing: 0.1em; font-weight: 600; padding: 8px; line-height: 1.35; transform: rotate(-14deg);
+}
+.env-seal {
+  left: calc(50% - 36px); top: 92px; width: 72px; height: 72px; border-radius: 50%; z-index: 7;
+  background: radial-gradient(circle at 35% 30%, #cf5a3c, var(--g-accent) 60%, #9a3a22);
+  box-shadow: 0 6px 14px rgba(120, 40, 20, 0.35);
+  display: flex; align-items: center; justify-content: center;
+  animation: seal-pulse 2.4s ease-in-out infinite;
+  transition: transform 650ms ease, opacity 650ms ease;
+}
+.env-seal-ring {
+  width: 54px; height: 54px; border-radius: 50%; border: 2px solid rgba(255, 248, 239, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff8ef; font-size: 22px; font-style: italic; font-weight: 700;
+}
+@keyframes seal-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+/* Phases */
+.env[data-phase='opening'] .env-flap,
+.env[data-phase='rising'] .env-flap { transform: rotateX(180deg); }
+.env[data-phase='opening'] .env-seal,
+.env[data-phase='rising'] .env-seal { animation: none; transform: scale(0.6); opacity: 0; }
+.env[data-phase='rising'] .env-flap { z-index: 2; }
+.env[data-phase='rising'] .env-card { transform: translateY(-170px); }
+
+.g-fade { transition: opacity 500ms ease, transform 500ms ease; }
+.g-fade[data-hidden='true'] { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+
+/* Opened view: rise-in stagger */
+.g-rise { opacity: 0; transform: translateY(28px); animation: g-rise 600ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@keyframes g-rise { to { opacity: 1; transform: translateY(0); } }
+
+.g-note { transform: rotate(-1.2deg); }
+
+/* Mini envelope (share screen, gifts list) */
+.env-mini { position: relative; width: 88px; height: 60px; flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gift *, .gift *::before, .gift *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .g-rise { opacity: 1; transform: none; }
+}

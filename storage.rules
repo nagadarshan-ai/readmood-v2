@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// ReadMood keeps no browser-uploaded files in Cloud Storage: profile photos are
+// resized in the browser and stored in Firestore. Only the server (Admin SDK,
+// which bypasses these rules) touches the bucket, e.g. deleting users/{uid}/
+// on account deletion. So browsers get nothing.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

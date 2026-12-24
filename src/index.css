@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* The app is light-only (App.tsx removes .dark). Without this, Tailwind v4 applies
+   dark: utilities from the OS colour scheme, giving low-contrast text on the light page. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  
+  --bg-paper: #F6F1E7;
+  --bg-card: #FFFDF8;
+  --text-ink: #1B1A17;
+  --text-muted: #6B665B;
+  --border-line: #E3DAC8;
+
+  --accent-terracotta: #D9593D;
+  --accent-mustard: #E8B431;
+  --accent-forest: #2F6B4F;
+  --accent-cobalt: #3B5BDB;
+  --accent-rose: #E58AA6;
+}
+
+@theme {
+  --font-serif: var(--font-serif);
+  --font-sans: var(--font-sans);
+
+  --color-paper: var(--bg-paper);
+  --color-card: var(--bg-card);
+  --color-ink: var(--text-ink);
+  --color-muted: var(--text-muted);
+  --color-line: var(--border-line);
+
+  --color-terracotta: var(--accent-terracotta);
+  --color-mustard: var(--accent-mustard);
+  --color-forest: var(--accent-forest);
+  --color-cobalt: var(--accent-cobalt);
+  --color-rose: var(--accent-rose);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-paper);
+  color: var(--text-ink);
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Comfortable reading text */
+.prose-book {
+  font-size: 17px;
+  line-height: 1.7;
+  max-width: 65ch;
+}

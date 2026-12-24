@@ -1,0 +1,14 @@
+# One single-word title per served language. Postgres full-text search must keep
+# each as ONE token (vowel signs / virama must not split words) under the
+# database locale. Every launch + bridge language must have an entry.
+ben: গোরা
+guj: સરસ્વતીચંદ્ર
+hin: गोदान
+kan: ಕರ್ವಾಲೊ
+mal: ഖസാക്കിന്റെ
+mar: श्यामची
+pan: ਪਿੰਜਰ
+tam: பொன்னியின்
+tel: కన్యాశుల్కం
+urd: دریا
+eng: Godaan

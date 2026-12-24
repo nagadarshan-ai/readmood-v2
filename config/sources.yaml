@@ -1,0 +1,67 @@
+# Data sources. Order of `precedence` decides which value wins in `merge`
+# (first wins). Reader review decisions are recorded as source `curated`.
+version: 1
+
+user_agent: "ReadMood/1.0 ({OL_CONTACT_EMAIL})"
+cache_dir: data/cache
+raw_dir: data/raw            # local mirror of gs://<bucket>/raw/<source>/<date>/
+parquet_dir: data/parquet    # local mirror of gs://<bucket>/parquet/<source>/<date>/
+keep_snapshots: 3
+
+precedence: [curated, publisher, wikidata, openlibrary, googlebooks, bookcrossing]
+
+sources:
+  openlibrary_dump:
+    precedence_as: openlibrary
+    url: https://openlibrary.org/data/
+    files: [works, editions, authors, ratings, reading-log, redirects]
+    # Verified 2026-11-08: no license is declared on the dumps page or the
+    # archive.org item. https://openlibrary.org/developers/licensing says the
+    # Internet Archive "does not assert any new copyright or other proprietary
+    # rights" and that "there may be existing rights issues on some contributions".
+    license: openlibrary-no-rights-asserted
+    # PROVISIONAL (owner decision 2026-11-08): descriptions are displayed during
+    # the build; rights to be reviewed before public launch.
+    license_review: before_launch
+    refresh: monthly
+  openlibrary_api:
+    precedence_as: openlibrary
+    base_url: https://openlibrary.org
+    covers_url: "https://covers.openlibrary.org/b/id/{cover_id}-{size}.jpg"
+    rate_limit_per_sec: 1
+    license: openlibrary-no-rights-asserted
+    # Never bulk-fetch covers by ISBN (100 / 5 min / IP). Store cover_id only.
+  wikidata:
+    precedence_as: wikidata
+    endpoint: https://query.wikidata.org/sparql
+    page_size: 5000
+    rate_limit_per_sec: 1
+    license: CC0-1.0
+    refresh: weekly
+  googlebooks:
+    precedence_as: googlebooks
+    base_url: https://www.googleapis.com/books/v1
+    key_env: GOOGLE_BOOKS_KEY
+    daily_quota: 1000
+    license: google-books-api-terms
+  bookcrossing:
+    precedence_as: bookcrossing
+    files: [book.csv, user.csv, rating.csv]
+    encoding: latin-1
+    # The original distribution (Ziegler, Univ. Freiburg) says "Freely available
+    # for research use when acknowledged" with a citation; the spec lists ODbL.
+    # PROVISIONAL (owner decision 2026-11-08): used in production during the
+    # build; licensing to be confirmed before public launch. See DATA_LICENSES.md.
+    license: research-use-with-citation
+    allowed_in_production: true
+    license_review: before_launch
+    citation: >-
+      Cai-Nicolas Ziegler, Sean M. McNee, Joseph A. Konstan, Georg Lausen.
+      Improving Recommendation Lists Through Topic Diversification. WWW '05.
+  publisher:
+    precedence_as: publisher
+    formats: [onix3, csv]
+    license: per-feed-agreement
+  reader_submission:
+    precedence_as: curated    # only after a reviewer approves it
+    license: readmood-user-contribution

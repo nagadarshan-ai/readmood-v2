@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "ReaderCard": {
+      "title": "ReaderCard",
+      "description": "Reader taste profile and reading preferences",
+      "type": "object",
+      "properties": {
+        "favoriteGenres": { "type": "array" },
+        "readingTempo": { "type": "string" },
+        "activeLanguages": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "ShelfItem": {
+      "title": "ShelfItem",
+      "description": "Book shelf record for a reader",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string" },
+        "shelf": { "type": "string" },
+        "pagesRead": { "type": "number" },
+        "totalPages": { "type": "number" },
+        "minutesRead": { "type": "number" },
+        "rating": { "type": "number" },
+        "notes": { "type": "string" },
+        "startedAt": { "type": "string" },
+        "completedAt": { "type": "string" },
+        "lastUpdated": { "type": "string" }
+      },
+      "required": ["bookId", "shelf", "pagesRead", "totalPages"]
+    },
+    "ReadingSession": {
+      "title": "ReadingSession",
+      "description": "Individual logged reading session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "bookId": { "type": "string" },
+        "pagesRead": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "date": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "moodBefore": { "type": "string", "enum": ["stressed", "anxious", "sad", "tired", "bored", "calm", "content", "inspired"] },
+        "moodAfter": { "type": "string", "enum": ["stressed", "anxious", "sad", "tired", "bored", "calm", "content", "inspired"] },
+        "moodSource": { "type": "string", "enum": ["discover", "manual"] },
+        "helped": { "type": "integer", "enum": [-1, 0, 1] },
+        "attrs": {
+          "type": "object",
+          "description": "Book attributes snapshotted at write time: language, fiction, pageBucket (short <200 / medium 200-400 / long >400), genre"
+        }
+      },
+      "required": ["id", "bookId", "pagesRead", "durationMinutes", "date"]
+    },
+    "ReadingPlan": {
+      "title": "ReadingPlan",
+      "description": "Annual reading goal and daily targets",
+      "type": "object",
+      "properties": {
+        "year": { "type": "string" },
+        "booksGoal": { "type": "number" },
+        "pagesPerDayGoal": { "type": "number" },
+        "frequency": { "type": "string" },
+        "targetPages": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["year", "booksGoal"]
+    },
+    "PageGoal": {
+      "title": "PageGoal",
+      "description": "Daily or weekly reading page count goal",
+      "type": "object",
+      "properties": {
+        "frequency": { "type": "string" },
+        "targetPages": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["frequency", "targetPages"]
+    },
+    "SharePreferences": {
+      "title": "SharePreferences",
+      "description": "Settings for sharing shelf or milestones",
+      "type": "object",
+      "properties": {
+        "shareLibrary": { "type": "boolean" },
+        "shareMilestones": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Root user profile document"
+    },
+    "/users/{userId}/readerCard/{cardId}": {
+      "schema": "ReaderCard",
+      "description": "Reader taste profile and preferences"
+    },
+    "/users/{userId}/shelf/{bookId}": {
+      "schema": "ShelfItem",
+      "description": "User book shelves"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": "ReadingSession",
+      "description": "Logged reading sessions"
+    },
+    "/users/{userId}/plans/{year}": {
+      "schema": "ReadingPlan",
+      "description": "Annual reading plans and goals"
+    },
+    "/users/{userId}/insights/{docId}": {
+      "description": "Mood Memory insights cache (derived from sessions, owner-only)"
+    },
+    "/users/{userId}/settings/{docId}": {
+      "description": "Per-reader settings, e.g. settings/moodMemory { promptsEnabled }"
+    },
+    "/users/{userId}/sharePreferences/{prefId}": {
+      "schema": "SharePreferences",
+      "description": "Privacy and sharing settings"
+    }
+  }
+}

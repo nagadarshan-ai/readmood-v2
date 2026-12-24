@@ -1,0 +1,9 @@
+# The data pipeline is offline-only and must never be deployed to Vercel.
+pipeline/
+migrations/
+reports/
+data/
+pyproject.toml
+uv.lock
+.python-version
+Makefile

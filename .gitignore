@@ -1,0 +1,26 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+tests/e2e/screenshots/
+.vercel/
+
+# Data platform (pipeline outputs, caches, credentials)
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.parquet
+*.duckdb
+*.duckdb.wal
+gcs-credentials*.json
+service-account*.json
+# Firebase service-account keys, under any name (the console downloads <project>-firebase-adminsdk-*.json)
+*firebase-adminsdk*.json
+*serviceAccount*.json

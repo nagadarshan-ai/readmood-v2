@@ -1,0 +1,21 @@
+# ISO 15924 scripts used by config/languages.yaml.
+#   unicode     Unicode Script property value (used for \p{Script=...} detection)
+#   direction   ltr | rtl
+#   brahmic     true when ISO 15919 romanization applies
+#   infer_language  false when many unconfigured languages also use the script
+#               (Latin, Arabic): a title in it never implies a language by itself
+version: 1
+scripts:
+  Arab: {name: Arabic, unicode: Arabic, direction: rtl, brahmic: false, infer_language: false}
+  Beng: {name: Bengali, unicode: Bengali, direction: ltr, brahmic: true}
+  Deva: {name: Devanagari, unicode: Devanagari, direction: ltr, brahmic: true}
+  Gujr: {name: Gujarati, unicode: Gujarati, direction: ltr, brahmic: true}
+  Guru: {name: Gurmukhi, unicode: Gurmukhi, direction: ltr, brahmic: true}
+  Knda: {name: Kannada, unicode: Kannada, direction: ltr, brahmic: true}
+  Latn: {name: Latin, unicode: Latin, direction: ltr, brahmic: false, infer_language: false}
+  Mlym: {name: Malayalam, unicode: Malayalam, direction: ltr, brahmic: true}
+  Mtei: {name: Meetei Mayek, unicode: Meetei_Mayek, direction: ltr, brahmic: true}
+  Olck: {name: Ol Chiki, unicode: Ol_Chiki, direction: ltr, brahmic: false}
+  Orya: {name: Oriya, unicode: Oriya, direction: ltr, brahmic: true}
+  Taml: {name: Tamil, unicode: Tamil, direction: ltr, brahmic: true}
+  Telu: {name: Telugu, unicode: Telugu, direction: ltr, brahmic: true}

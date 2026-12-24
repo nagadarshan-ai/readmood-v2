@@ -1,0 +1,407 @@
+# ReadMood book data platform — language registry.
+#
+# This file is the ONLY place a language is defined. The pipeline, validation,
+# search, scorecards and tests iterate over it; no code branches on a language
+# code. Adding one of the 22 scheduled languages (or moving it between tiers) is
+# a change to this file alone.
+#
+# Fields
+#   name          English name
+#   native_name   Endonym, shown in the language picker
+#   iso639_3      Canonical code used everywhere internally (ISO 639-3)
+#   scripts       ISO 15924 codes; the first is the primary script. Each must be
+#                 defined in config/scripts.yaml.
+#   bcp47         Display / SEO tag (<primary>-<Script>)
+#   direction     ltr | rtl (rtl exactly when the primary script is RTL)
+#   tier          launch | bridge | beta | hold — the tier this language is
+#                 declared at. Promotion to a higher tier is computed by the
+#                 pipeline from `promotion` below; it never demotes.
+#   fonts         Web fonts per script (Google Fonts family names)
+#   source_codes  Every code a source may use for this language (MARC, ISO 639-1,
+#                 ISO 639-2/B, macrolanguage members, Wikidata labels). The
+#                 normalizer maps all of them to iso639_3. Must be unique across
+#                 languages.
+#   wikidata_qid  Wikidata item for the language (used with P407 / P364)
+#   wikipedia     Wikipedia language edition code (sitelinks)
+#   romanization  iso15919: indic-transliteration scheme for the primary script
+#                 (null when the script is not Brahmic); indicxlit: AI4Bharat
+#                 IndicXlit language code for common-spelling aliases (null when
+#                 unsupported)
+#   thresholds    Optional per-language overrides of `defaults.thresholds`.
+#                 Launch and bridge languages may NOT lower the shared quality
+#                 bar (enforced by tests/test_config.py).
+#   english_cap   Bridge language only — selection cap for English (section M1)
+#   distinguishing_chars  Optional. Letters that, among languages sharing a
+#                 script, only this language uses. Lets normalize infer a
+#                 language from a title when the source gives none.
+
+version: 1
+
+defaults:
+  thresholds:
+    # A quality work: verified author; detected language AND script match;
+    # cover OR description; >= 1 genre or mood tag.
+    golden_search_min_success: 0.90   # share of golden queries with the target in the top 5
+    golden_search_queries: 50
+    fuzzy_match_min: 92               # rapidfuzz token_set_ratio for title+author matching
+    review_band_min: 80               # 80..91 -> review_queue; below -> no match
+    scorecard_lag_pct: 20             # flag a language > 20% behind the median
+    quality_share_drop_alert: 5       # alert when % quality works drops > 5 points
+  promotion:
+    hold_to_beta:
+      min_quality_works: 200
+    beta_to_launch:
+      min_quality_works: 1000
+      golden_search_passing: true
+      starter_collection_size: 100
+
+languages:
+
+  # ------------------------------------------------------------------ launch
+  ben:
+    name: Bengali
+    native_name: বাংলা
+    iso639_3: ben
+    scripts: [Beng]
+    bcp47: bn-Beng
+    direction: ltr
+    tier: launch
+    fonts: {Beng: Noto Sans Bengali}
+    source_codes: [ben, bn, bengali, bangla]
+    wikidata_qid: Q9610
+    wikipedia: bn
+    romanization: {iso15919: bengali, indicxlit: bn}
+
+  guj:
+    name: Gujarati
+    native_name: ગુજરાતી
+    iso639_3: guj
+    scripts: [Gujr]
+    bcp47: gu-Gujr
+    direction: ltr
+    tier: launch
+    fonts: {Gujr: Noto Sans Gujarati}
+    source_codes: [guj, gu, gujarati]
+    wikidata_qid: Q5137
+    wikipedia: gu
+    romanization: {iso15919: gujarati, indicxlit: gu}
+
+  hin:
+    name: Hindi
+    native_name: हिन्दी
+    iso639_3: hin
+    scripts: [Deva]
+    bcp47: hi-Deva
+    direction: ltr
+    tier: launch
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [hin, hi, hindi]
+    wikidata_qid: Q1568
+    wikipedia: hi
+    romanization: {iso15919: devanagari, indicxlit: hi}
+
+  kan:
+    name: Kannada
+    native_name: ಕನ್ನಡ
+    iso639_3: kan
+    scripts: [Knda]
+    bcp47: kn-Knda
+    direction: ltr
+    tier: launch
+    fonts: {Knda: Noto Sans Kannada}
+    source_codes: [kan, kn, kannada]
+    wikidata_qid: Q33673
+    wikipedia: kn
+    romanization: {iso15919: kannada, indicxlit: kn}
+
+  mal:
+    name: Malayalam
+    native_name: മലയാളം
+    iso639_3: mal
+    scripts: [Mlym]
+    bcp47: ml-Mlym
+    direction: ltr
+    tier: launch
+    fonts: {Mlym: Noto Sans Malayalam}
+    source_codes: [mal, ml, malayalam]
+    wikidata_qid: Q36236
+    wikipedia: ml
+    romanization: {iso15919: malayalam, indicxlit: ml}
+
+  mar:
+    name: Marathi
+    native_name: मराठी
+    iso639_3: mar
+    scripts: [Deva]
+    bcp47: mr-Deva
+    direction: ltr
+    tier: launch
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [mar, mr, marathi]
+    wikidata_qid: Q1571
+    wikipedia: mr
+    romanization: {iso15919: devanagari, indicxlit: mr}
+
+  pan:
+    name: Punjabi
+    native_name: ਪੰਜਾਬੀ
+    iso639_3: pan
+    scripts: [Guru]
+    bcp47: pa-Guru
+    direction: ltr
+    tier: launch
+    fonts: {Guru: Noto Sans Gurmukhi}
+    # pnb (Western Punjabi, Shahmukhi) is deliberately NOT mapped here: it is a
+    # different script and would fail the script check. Add it as its own
+    # language entry if needed.
+    source_codes: [pan, pa, punjabi, panjabi]
+    wikidata_qid: Q58635   # Punjabi (covers pan + pnb; we serve Gurmukhi only)
+    wikipedia: pa
+    romanization: {iso15919: gurmukhi, indicxlit: pa}
+
+  tam:
+    name: Tamil
+    native_name: தமிழ்
+    iso639_3: tam
+    scripts: [Taml]
+    bcp47: ta-Taml
+    direction: ltr
+    tier: launch
+    fonts: {Taml: Noto Sans Tamil}
+    source_codes: [tam, ta, tamil]
+    wikidata_qid: Q5885
+    wikipedia: ta
+    romanization: {iso15919: tamil, indicxlit: ta}
+
+  tel:
+    name: Telugu
+    native_name: తెలుగు
+    iso639_3: tel
+    scripts: [Telu]
+    bcp47: te-Telu
+    direction: ltr
+    tier: launch
+    fonts: {Telu: Noto Sans Telugu}
+    source_codes: [tel, te, telugu]
+    wikidata_qid: Q8097
+    wikipedia: te
+    romanization: {iso15919: telugu, indicxlit: te}
+
+  urd:
+    name: Urdu
+    native_name: اردو
+    iso639_3: urd
+    scripts: [Arab]
+    bcp47: ur-Arab
+    direction: rtl
+    tier: launch
+    fonts: {Arab: Noto Nastaliq Urdu}
+    source_codes: [urd, ur, urdu]
+    wikidata_qid: Q1617
+    distinguishing_chars: ٹڈڑںے
+    wikipedia: ur
+    romanization: {iso15919: null, indicxlit: ur}
+
+  # ------------------------------------------------------------------ bridge
+  eng:
+    name: English
+    native_name: English
+    iso639_3: eng
+    scripts: [Latn]
+    bcp47: en-Latn
+    direction: ltr
+    tier: bridge
+    fonts: {Latn: Noto Sans}
+    source_codes: [eng, en, english]
+    wikidata_qid: Q1860
+    wikipedia: en
+    romanization: {iso15919: null, indicxlit: null}
+    english_cap:
+      target_works: 28000          # launch target is 25,000-30,000
+      # Selection rules in priority order (section M1). `cap: false` rules are
+      # never truncated; capped rules fill the remaining budget in order.
+      rules:
+        - id: a_translations_of_launch_works
+          cap: false
+        - id: b_indian_writing_in_english
+          cap: true
+          author_citizenship_qid: Q668   # India (Wikidata P27)
+        - id: c_global_awards_and_classics
+          cap: true
+          awards: [booker_prize, pulitzer_fiction, nobel_literature]
+        - id: d_popular_by_reader_activity
+          cap: true
+
+  # -------------------------------------------------------------------- beta
+  asm:
+    name: Assamese
+    native_name: অসমীয়া
+    iso639_3: asm
+    scripts: [Beng]
+    bcp47: as-Beng
+    direction: ltr
+    tier: beta
+    fonts: {Beng: Noto Sans Bengali}
+    source_codes: [asm, as, assamese]
+    wikidata_qid: Q29401
+    distinguishing_chars: ৰৱ
+    wikipedia: as
+    romanization: {iso15919: bengali, indicxlit: as}
+
+  kok:
+    name: Konkani
+    native_name: कोंकणी
+    iso639_3: kok
+    scripts: [Deva]
+    bcp47: kok-Deva
+    direction: ltr
+    tier: beta
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [kok, gom, knn, konkani]
+    wikidata_qid: Q34239
+    wikipedia: gom
+    romanization: {iso15919: devanagari, indicxlit: gom}
+
+  nep:
+    name: Nepali
+    native_name: नेपाली
+    iso639_3: nep
+    scripts: [Deva]
+    bcp47: ne-Deva
+    direction: ltr
+    tier: beta
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [nep, npi, ne, nepali]
+    wikidata_qid: Q33823
+    wikipedia: ne
+    romanization: {iso15919: devanagari, indicxlit: ne}
+
+  ory:
+    name: Odia
+    native_name: ଓଡ଼ିଆ
+    iso639_3: ory
+    scripts: [Orya]
+    bcp47: or-Orya
+    direction: ltr
+    tier: beta
+    fonts: {Orya: Noto Sans Oriya}
+    source_codes: [ory, ori, or, odia, oriya]
+    wikidata_qid: Q33810
+    wikipedia: or
+    romanization: {iso15919: oriya, indicxlit: or}
+
+  san:
+    name: Sanskrit
+    native_name: संस्कृतम्
+    iso639_3: san
+    scripts: [Deva]
+    bcp47: sa-Deva
+    direction: ltr
+    tier: beta
+    shelf: classics                # surfaced on the Classics shelf
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [san, sa, sanskrit]
+    wikidata_qid: Q11059
+    wikipedia: sa
+    romanization: {iso15919: devanagari, indicxlit: sa}
+
+  snd:
+    name: Sindhi
+    native_name: سنڌي
+    iso639_3: snd
+    scripts: [Arab]
+    bcp47: sd-Arab
+    direction: rtl
+    tier: beta
+    fonts: {Arab: Noto Naskh Arabic}
+    source_codes: [snd, sd, sindhi]
+    wikidata_qid: Q33997
+    distinguishing_chars: ڄڃڇڌڍڎڏڙڦڪڱڳڻٽڊ
+    wikipedia: sd
+    romanization: {iso15919: null, indicxlit: sd}
+
+  # -------------------------------------------------------------------- hold
+  brx:
+    name: Bodo
+    native_name: बड़ो
+    iso639_3: brx
+    scripts: [Deva]
+    bcp47: brx-Deva
+    direction: ltr
+    tier: hold
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [brx, bodo]
+    wikidata_qid: Q33223
+    wikipedia: null
+    romanization: {iso15919: devanagari, indicxlit: brx}
+
+  doi:
+    name: Dogri
+    native_name: डोगरी
+    iso639_3: doi
+    scripts: [Deva]
+    bcp47: doi-Deva
+    direction: ltr
+    tier: hold
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [doi, dgo, dogri]
+    wikidata_qid: Q32730   # Dogri (dgo); doi is the macrolanguage
+    wikipedia: null
+    romanization: {iso15919: devanagari, indicxlit: null}
+
+  kas:
+    name: Kashmiri
+    native_name: كٲشُر
+    iso639_3: kas
+    scripts: [Arab]
+    bcp47: ks-Arab
+    direction: rtl
+    tier: hold
+    fonts: {Arab: Noto Nastaliq Urdu}
+    source_codes: [kas, ks, kashmiri]
+    wikidata_qid: Q33552
+    distinguishing_chars: ٲٳۄۆێ
+    wikipedia: ks
+    romanization: {iso15919: null, indicxlit: ks}
+
+  mai:
+    name: Maithili
+    native_name: मैथिली
+    iso639_3: mai
+    scripts: [Deva]
+    bcp47: mai-Deva
+    direction: ltr
+    tier: hold
+    fonts: {Deva: Noto Sans Devanagari}
+    source_codes: [mai, maithili]
+    wikidata_qid: Q36109
+    wikipedia: mai
+    romanization: {iso15919: devanagari, indicxlit: mai}
+
+  mni:
+    name: Manipuri
+    native_name: ꯃꯤꯇꯩꯂꯣꯟ
+    iso639_3: mni
+    scripts: [Mtei, Beng]
+    bcp47: mni-Mtei
+    direction: ltr
+    tier: hold
+    fonts: {Mtei: Noto Sans Meetei Mayek, Beng: Noto Sans Bengali}
+    source_codes: [mni, manipuri, meitei, meetei]
+    wikidata_qid: Q33868
+    wikipedia: mni
+    romanization: {iso15919: bengali, indicxlit: mni}
+
+  sat:
+    name: Santali
+    native_name: ᱥᱟᱱᱛᱟᱲᱤ
+    iso639_3: sat
+    scripts: [Olck]
+    bcp47: sat-Olck
+    direction: ltr
+    tier: hold
+    fonts: {Olck: Noto Sans Ol Chiki}
+    source_codes: [sat, santali, santhali]
+    wikidata_qid: Q33965
+    wikipedia: sat
+    romanization: {iso15919: null, indicxlit: null}

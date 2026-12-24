@@ -1,0 +1,249 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default deny all access across the database
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---- Mood Memory -------------------------------------------------------
+    // Keep in sync with shared/moodMemory/moods.ts (MOOD_IDS) and
+    // shared/moodMemory/attributes.ts (SESSION_LANGUAGES, PAGE_BUCKETS, GENRES).
+
+    function isMoodId(v) {
+      return v in ['stressed', 'anxious', 'sad', 'tired', 'bored', 'calm', 'content', 'inspired'];
+    }
+
+    function optionalMood(d, field) {
+      return !(field in d) || isMoodId(d[field]);
+    }
+
+    function isSessionAttrs(a) {
+      return a is map
+        && a.keys().hasOnly(['language', 'fiction', 'pageBucket', 'genre'])
+        && a.keys().hasAll(['language', 'fiction', 'pageBucket', 'genre'])
+        && a.language in ['English', 'Hindi', 'Kannada', 'Tamil', 'Other']
+        && a.fiction is bool
+        && a.pageBucket in ['short', 'medium', 'long']
+        && a.genre in ['Self-help', 'Poetry', 'Mythology', 'Romance', 'Mystery & Thriller',
+                       'Fantasy & Sci-fi', 'Humour', 'Memoir & Biography', 'History', 'Philosophy',
+                       'Spirituality', 'Science & Nature', 'Classics', 'Literary Fiction',
+                       'General Nonfiction'];
+    }
+
+    function isDiscoverSettings(d) {
+      return d.keys().hasOnly(['filters', 'lastMood', 'lastMoodAt', 'updatedAt'])
+        && (!('filters' in d) || (d.filters is map
+              && d.filters.keys().hasOnly(['language', 'length', 'kind'])
+              && d.filters.get('language', 'any') in ['any', 'English', 'Hindi', 'Kannada', 'Tamil']
+              && d.filters.get('length', 'any') in ['any', 'short', 'medium', 'long']
+              && d.filters.get('kind', 'any') in ['any', 'fiction', 'nonfiction']))
+        && (!('lastMood' in d) || d.lastMood == null || isMoodId(d.lastMood))
+        && (!('lastMoodAt' in d) || d.lastMoodAt == null || d.lastMoodAt is string);
+    }
+
+    function isMoodFeedback(d) {
+      return d.keys().hasOnly(['bookId', 'bookTitle', 'bookAuthor', 'mood', 'fits', 'timestamp'])
+        && d.keys().hasAll(['bookId', 'bookTitle', 'mood', 'fits', 'timestamp'])
+        && d.bookId is string && d.bookId.size() > 0 && d.bookId.size() <= 700
+        && d.bookTitle is string && d.bookTitle.size() <= 300
+        && (!('bookAuthor' in d) || (d.bookAuthor is string && d.bookAuthor.size() <= 200))
+        && d.mood is string && d.mood.size() <= 40
+        && d.fits is bool
+        && d.timestamp is string;
+    }
+
+    function isValidSession(d) {
+      return d.keys().hasOnly(['id', 'bookId', 'pagesRead', 'durationMinutes', 'date', 'notes', 'createdAt',
+                               'moodBefore', 'moodAfter', 'moodSource', 'helped', 'attrs'])
+        && optionalMood(d, 'moodBefore')
+        && optionalMood(d, 'moodAfter')
+        && (!('moodSource' in d) || d.moodSource in ['discover', 'manual'])
+        && (!('helped' in d) || (d.helped is int && d.helped in [-1, 0, 1]))
+        && (!('attrs' in d) || isSessionAttrs(d.attrs));
+    }
+
+    // ---- Gift a Mood -------------------------------------------------------
+    // Public gift pages are served only through /api (firebase-admin), which
+    // returns a filtered payload. No client may read or write these directly.
+    match /gifts/{giftId} {
+      allow read, write: if false;
+    }
+    match /giftDrafts/{draftId} {
+      allow read, write: if false;
+    }
+    match /giftClaims/{claimId} {
+      allow read, write: if false;
+    }
+    match /giftStats/{docId} {
+      allow read, write: if false;
+    }
+    match /reports/{reportId} {
+      allow read, write: if false;
+    }
+    match /adminNotifications/{id} {
+      allow read, write: if false;
+    }
+    match /rateLimits/{id} {
+      allow read, write: if false;
+    }
+
+    // ---- Analytics and admin ----------------------------------------------
+    // Server only (firebase-admin bypasses rules). No client may read or write
+    // these, including admins: the dashboard reads totals through /api/admin.
+    match /events/{id} {
+      allow read, write: if false;
+    }
+    match /stats_daily/{day} {
+      allow read, write: if false;
+    }
+    match /stats_meta/{id} {
+      allow read, write: if false;
+    }
+    // One document per rollup / purge run (System health → Scheduled jobs).
+    match /jobs/{id} {
+      allow read, write: if false;
+    }
+    match /analytics_digest/{id} {
+      allow read, write: if false;
+    }
+    match /search_misses/{id} {
+      allow read, write: if false;
+    }
+    match /api_metrics/{id} {
+      allow read, write: if false;
+    }
+    match /audit_log/{id} {
+      allow read, write: if false;
+    }
+    match /admin_roles/{uid} {
+      allow read, write: if false;
+    }
+    match /reader_ids/{readerId} {
+      allow read, write: if false;
+    }
+
+    // Top-level user document and all private subcollections
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      // Reader taste profile
+      match /readerCard/{cardId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Bookshelves and reading progress
+      match /shelf/{bookId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Reading sessions log (includes Mood Memory fields — owner-only, never shared)
+      match /sessions/{sessionId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidSession(request.resource.data);
+      }
+
+      // Mood Memory insights cache (derived from sessions; safe to delete any time)
+      match /insights/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['version', 'computedAt', 'sessionCount', 'result'])
+          && request.resource.data.computedAt is string
+          && request.resource.data.result is map;
+      }
+
+      // Gift a Mood: the sender's private situation text. Written only by the API
+      // (firebase-admin); the sender can list and read their own, nobody else can.
+      match /giftsPrivate/{giftId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      // In-app notifications (gift opened / thanked). Created by the API; the owner
+      // can read them, mark them read, or delete them.
+      match /notifications/{notificationId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if false;
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read is bool;
+      }
+
+      // Per-reader settings, e.g. settings/moodMemory { promptsEnabled }
+      match /settings/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && (
+          (docId == 'moodMemory'
+            && request.resource.data.keys().hasOnly(['promptsEnabled', 'updatedAt'])
+            && request.resource.data.promptsEnabled is bool)
+          // settings/privacy { usageAnalytics }: false = never record this reader's usage events.
+          || (docId == 'privacy'
+            && request.resource.data.keys().hasOnly(['usageAnalytics', 'updatedAt'])
+            && request.resource.data.usageAnalytics is bool)
+          // settings/discover { filters, lastMood, lastMoodAt }: Discover filters and the
+          // last searched mood (pre-fills the before-mood), so they follow the reader.
+          || (docId == 'discover' && isDiscoverSettings(request.resource.data)));
+      }
+
+      // "Fits my mood" / "Not my mood" answers, one per book (avoid list for Discover)
+      match /moodFeedback/{feedbackId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isMoodFeedback(request.resource.data);
+      }
+
+      // Books the reader added by hand (title, author, pages …)
+      match /customBooks/{bookId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.id == bookId
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 300;
+      }
+
+      // Profile photo uploaded in Settings (a resized JPEG data URL), kept out of
+      // users/{uid} so the main profile document stays small.
+      match /avatar/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && docId == 'current'
+          && request.resource.data.keys().hasOnly(['dataUrl', 'updatedAt'])
+          && request.resource.data.dataUrl is string
+          && request.resource.data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,.*')
+          && request.resource.data.dataUrl.size() <= 900000
+          && request.resource.data.updatedAt is string;
+      }
+
+      // Annual reading plans
+      match /plans/{year} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Sharing and privacy settings
+      match /sharePreferences/{prefId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Recent Discover moods (text + timestamp only)
+      match /recentMoods/{moodId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['text', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.createdAt is string;
+      }
+    }
+  }
+}

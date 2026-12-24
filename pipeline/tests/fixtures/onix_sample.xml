@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ONIXMessage release="3.0" xmlns="http://ns.editeur.org/onix/3.0/reference">
+  <Header><Sender><SenderName>Sample Publisher</SenderName></Sender><SentDateTime>20261101</SentDateTime></Header>
+  <Product>
+    <RecordReference>sample-0001</RecordReference>
+    <ProductIdentifier><ProductIDType>15</ProductIDType><IDValue>9780306406157</IDValue></ProductIdentifier>
+    <DescriptiveDetail>
+      <ProductForm>BC</ProductForm>
+      <TitleDetail><TitleType>01</TitleType>
+        <TitleElement><TitleElementLevel>01</TitleElementLevel><TitleText>ಕರ್ವಾಲೊ</TitleText></TitleElement>
+      </TitleDetail>
+      <Contributor><SequenceNumber>1</SequenceNumber><ContributorRole>A01</ContributorRole><PersonName>ಕೆ. ಪಿ. ಪೂರ್ಣಚಂದ್ರ ತೇಜಸ್ವಿ</PersonName></Contributor>
+      <Contributor><SequenceNumber>2</SequenceNumber><ContributorRole>B06</ContributorRole><NamesBeforeKey>A.</NamesBeforeKey><KeyNames>Translator</KeyNames></Contributor>
+      <Language><LanguageRole>01</LanguageRole><LanguageCode>kan</LanguageCode></Language>
+      <Extent><ExtentType>00</ExtentType><ExtentValue>188</ExtentValue><ExtentUnit>03</ExtentUnit></Extent>
+    </DescriptiveDetail>
+    <CollateralDetail><TextContent><TextType>03</TextType><ContentAudience>00</ContentAudience><Text>ಒಂದು ಕಾದಂಬರಿ.</Text></TextContent></CollateralDetail>
+    <PublishingDetail>
+      <Publisher><PublishingRole>01</PublishingRole><PublisherName>Sample Publisher</PublisherName></Publisher>
+      <PublishingDate><PublishingDateRole>01</PublishingDateRole><Date>1980</Date></PublishingDate>
+    </PublishingDetail>
+  </Product>
+</ONIXMessage>

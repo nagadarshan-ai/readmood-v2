@@ -1,0 +1,196 @@
+import type { MoodId, Helped, MoodSource } from '../../shared/moodMemory/moods.ts';
+import type { SessionAttrs } from '../../shared/moodMemory/attributes.ts';
+
+export type MoodType = 'calm' | 'motivated' | 'reflective' | 'funny' | 'emotional';
+
+export type MatchStrength = 'Strong match' | 'Good match' | 'Worth a look';
+
+export type BookLanguage = 'English' | 'Hindi' | 'Kannada' | 'Tamil';
+
+export type BookFormat = 'Print' | 'eBook' | 'Audiobook';
+
+export type PlatformName =
+  | 'Amazon.in'
+  | 'Flipkart'
+  | 'Google Play Books'
+  | 'Kindle'
+  | 'Audible'
+  | 'Open Library';
+
+export interface BookPrice {
+  platform: PlatformName;
+  format: BookFormat;
+  price: number | null; // null represents "Check price"
+  currency: string;
+  /** When the price was last verified against the store. Empty when unknown. */
+  lastChecked: string;
+  url: string;
+  /** True for hand-entered catalogue prices that are not fetched live from the store. */
+  isEstimate?: boolean;
+}
+
+export interface Book {
+  id: string;
+  title: string;
+  authors: string[];
+  language: BookLanguage;
+  categories: string[];
+  fiction: boolean;
+  pages: number;
+  isbn: string;
+  summary: string;
+  themes: string[];
+  prices: BookPrice[];
+  previewUrl: string;
+  mood: MoodType;
+  whyRead?: string;
+  whyItFitsYou?: string;
+  whatYouMayLearn?: string;
+  readingTimeHours?: number;
+  coverBgColor: string;
+  coverTextColor: string;
+  coverAccentColor?: string;
+  coverUrl?: string;
+  rating?: number;
+  ratingsCount?: number;
+  infoLink?: string;
+  /** Languages the book is available in (editions/translations), when known. */
+  availableLanguages?: string[];
+  /** True when `pages` is a placeholder rather than the real page count. */
+  pagesEstimated?: boolean;
+}
+
+export interface BookRecommendation {
+  book: Book;
+  matchLabel: MatchStrength;
+  whyItFits: string[];
+  twoLineOverview: string;
+  reason?: string;
+  /** Mood Memory line from the API, e.g. "Short Kannada fiction has helped you unwind before." */
+  moodMemoryNote?: string;
+}
+
+export type ShelfType =
+  | 'want_to_read'
+  | 'currently_reading'
+  | 'finished'
+  | 'paused'
+  | 'did_not_finish';
+
+export interface ShelfItem {
+  id: string;
+  bookId: string;
+  shelf: ShelfType;
+  pagesRead: number;
+  totalPages: number;
+  minutesRead: number;
+  rating?: number;
+  notes?: string;
+  startedAt?: string;
+  completedAt?: string;
+  lastUpdated: string;
+  /** ISO time of the last change; the newer copy wins when device data is merged. */
+  updatedAt?: string;
+  book?: Book;
+  /** Gift a Mood: first name of the friend who gifted this book. */
+  giftedBy?: string;
+  giftId?: string;
+}
+
+export interface UserPreferences {
+  shoppingRegion: string;
+  pincode: string;
+  bookLanguages: BookLanguage[];
+  uiLanguage: string;
+  theme: 'system' | 'light' | 'dark';
+}
+
+export interface DiscoveryPreferences {
+  query: string;
+  languages: BookLanguage[];
+  fiction: 'either' | 'fiction' | 'nonfiction';
+  mood: MoodType | 'any';
+  length: 'any' | 'short' | 'medium' | 'immersive';
+  readingLevel: 'accessible' | 'literary' | 'philosophical' | 'any';
+  avoidTopics: string[];
+}
+
+export interface UserSession {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  username?: string | null;
+  bio?: string | null;
+  emailVerified: boolean;
+  photoURL?: string | null;
+}
+
+export interface UserProfile {
+  name: string;
+  username: string;
+  bio: string;
+  photoURL?: string | null;
+  location?: string;
+  primaryLanguage?: BookLanguage;
+  favoriteGenre?: string;
+  annualGoal?: number;
+}
+
+export interface ReaderCard {
+  favoriteGenres: string[];
+  readingTempo: string;
+  activeLanguages: BookLanguage[];
+  updatedAt?: string;
+}
+
+export interface ReadingSession {
+  id: string;
+  bookId: string;
+  pagesRead: number;
+  durationMinutes: number;
+  date: string;
+  notes?: string;
+  createdAt: string;
+  // ---- Mood Memory (all optional; every prompt is skippable)
+  moodBefore?: MoodId;
+  moodAfter?: MoodId;
+  moodSource?: MoodSource;
+  /** "Did this session help?" worse / same / better. */
+  helped?: Helped;
+  /** Book attributes snapshotted at write time so insights never need a join. */
+  attrs?: SessionAttrs;
+}
+
+export interface ReadingPlan {
+  year: string;
+  booksGoal: number;
+  pagesPerDayGoal: number;
+  genres?: string[];
+  plannedBookIds?: string[];
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface PageGoal {
+  frequency: 'daily' | 'weekly';
+  targetPages: number;
+  startDate?: string;
+  updatedAt?: string;
+}
+
+export interface SharePreferences {
+  shareLibrary: boolean;
+  shareMilestones: boolean;
+  updatedAt?: string;
+}
+export interface SignUpProfile {
+  name?: string;
+  shoppingRegion?: string;
+  bookLanguages: string[];
+  fictionPreference: 'fiction' | 'nonfiction' | 'both';
+  readingGoals: string[];
+  favoriteGenres: string[];
+  favoriteBooks: string[];
+  topicsToAvoid: string[];
+  onboardingDone: boolean;
+}

@@ -1,0 +1,38 @@
+# Versioned scoring formulas. Bump `version` whenever a weight changes; the
+# version is written to catalog_versions with every load.
+version: 1
+
+quality_score:            # 0-100; weights must sum to 100
+  weights:
+    has_cover: 15
+    has_description: 15
+    verified_author: 20
+    genre_or_mood_tag: 15
+    award: 10
+    translations_linked: 10
+    reader_activity: 15   # scaled 0..1 by log(1 + signals) / log(1 + p95 per language)
+
+page_buckets:             # page_bucket values
+  short: {max_pages: 199}
+  medium: {min_pages: 200, max_pages: 400}
+  long: {min_pages: 401}
+
+collection_candidates:
+  shortlist_size: 300
+  collection_size: 100
+  weights:                # weights must sum to 1.0
+    awards: 0.30
+    wikipedia_sitelinks: 0.25
+    translations: 0.15
+    reader_activity: 0.20
+    has_cover_and_description: 0.10
+  quotas:                 # live meters in the admin Collections tool
+    min_per_mood_tag: 10
+    min_short_reads: 15             # < 200 pages
+    min_with_english_translation: 10
+    classic_before_year: 1980       # classic vs contemporary split
+    min_classic_share: 0.25         # "a mix" — PROPOSED, confirm
+    min_contemporary_share: 0.25    # PROPOSED, confirm
+    min_fiction_share: 0.25         # PROPOSED, confirm
+    min_nonfiction_share: 0.15      # PROPOSED, confirm
+    min_women_writers_share: 0.30   # PROPOSED, confirm

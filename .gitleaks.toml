@@ -1,0 +1,17 @@
+# gitleaks config: the default rules, plus two known non-secrets.
+title = "ReadMood gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known public values"
+paths = [
+  # The Firebase *web* config (apiKey, appId…) is public by design and ships in the
+  # browser bundle. Protect it with API-key restrictions in Google Cloud, not secrecy.
+  '''^firebase-applet-config\.json$''',
+]
+regexes = [
+  # Fake secrets set by tests (never used outside the emulator suites).
+  '''test-cron-secret-[0-9]+''',
+]

@@ -1,0 +1,678 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { ArrowRight, RotateCcw, Sparkles, WifiOff, RefreshCw, BookOpen, UserPlus, History, X, Gift } from 'lucide-react';
+import { openGiftComposer } from '../gift/openGift';
+import {
+  Book,
+  BookRecommendation,
+  DiscoveryPreferences,
+  UserPreferences,
+} from '../api/types';
+import {
+  runRecommendationPipeline,
+  clearShownBookIds,
+  markBooksAsShown,
+} from '../api';
+import { getAvoidListFromFeedback } from '../api/moodFeedback';
+import { clearRecentMoods, getRecentMoods, RecentMood, saveRecentMood } from '../api/recentMoods';
+import { rememberDiscoverMood } from '../api/moodMemory';
+import { loadDiscoverFilters, saveDiscoverFilters } from '../api/discoverSettings';
+import { readCache, removeCache, writeCache } from '../api/readerCache';
+import { DISCOVER_SETTINGS_EVENT } from '../api/readerSync';
+import { DISCOVER_CHIPS, moodFromDiscoverQuery } from '../../shared/moodMemory/moods.ts';
+import { trackMoodSearch, trackResults } from '../api/analytics';
+import {
+  DEFAULT_FILTERS,
+  DiscoverFilters,
+  hasActiveFilters,
+  KIND_OPTIONS,
+  LANGUAGE_OPTIONS,
+  LENGTH_OPTIONS,
+  sanitizeFilters,
+} from '../../shared/filters.ts';
+import { Button } from '../components/Button';
+import { BookCard } from '../components/BookCard';
+import { QuoteCarousel } from '../components/QuoteCarousel';
+
+interface HomePageProps {
+  userPreferences: UserPreferences;
+  onSelectBook?: (book: Book) => void;
+  onAddToShelf?: (book: Book) => void | Promise<void>;
+  savedBookIds?: Set<string>;
+  initialPreferences?: DiscoveryPreferences;
+  onNavigateToResults?: (queryPrefs: DiscoveryPreferences) => void;
+  /** Signed-out visitors see results plus a soft prompt to create an account. */
+  isSignedIn?: boolean;
+  onCreateAccount?: () => void;
+}
+
+const SOFT_MOOD_CHIPS = DISCOVER_CHIPS.map((c) => c.label);
+
+const DEFAULT_MOOD = 'Happy and curious';
+
+interface DiscoverSessionState {
+  prompt: string;
+  lastQuery: string;
+  recommendations: BookRecommendation[];
+  visibleCount: number;
+}
+
+// The current Discover results, for this tab and this account only (sessionStorage,
+// readmood:<uid>:discoverSession), so switching accounts never shows the last one's.
+function loadSessionDiscover(): DiscoverSessionState | null {
+  const parsed = readCache<DiscoverSessionState | null>('discoverSession', null, { session: true });
+  if (parsed && Array.isArray(parsed.recommendations) && parsed.recommendations.length > 0) {
+    return parsed;
+  }
+  return null;
+}
+
+function saveSessionDiscover(data: DiscoverSessionState | null) {
+  if (!data) removeCache('discoverSession', { session: true });
+  else writeCache('discoverSession', data, { session: true });
+}
+
+type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
+
+// Filters follow the reader (users/{uid}/settings/discover); see discoverSettings.ts.
+const loadSavedFilters = loadDiscoverFilters;
+const saveFilters = saveDiscoverFilters;
+
+export const HomePage: React.FC<HomePageProps> = ({
+  onSelectBook,
+  onAddToShelf,
+  savedBookIds,
+  initialPreferences,
+  isSignedIn = true,
+  onCreateAccount,
+}) => {
+  const savedSession = useRef(loadSessionDiscover()).current;
+  const initialQuery = initialPreferences?.query?.trim() || '';
+  const [prompt, setPrompt] = useState(initialQuery || savedSession?.prompt || '');
+  const [recommendations, setRecommendations] = useState<BookRecommendation[]>(
+    initialQuery ? [] : savedSession?.recommendations || []
+  );
+  const [visibleCount, setVisibleCount] = useState<number>(
+    initialQuery ? 5 : savedSession?.visibleCount || 5
+  );
+  const [status, setStatus] = useState<Status>(
+    initialQuery ? 'loading' : savedSession ? 'ready' : 'idle'
+  );
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const [isOfflinePicks, setIsOfflinePicks] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<'error' | 'timeout' | 'empty' | undefined>();
+  const [lastQuery, setLastQuery] = useState<string>(
+    initialQuery || savedSession?.lastQuery || ''
+  );
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [filters, setFilters] = useState<DiscoverFilters>(loadSavedFilters);
+
+  // Filters saved on another device (or restored after sign-in) arrive here.
+  useEffect(() => {
+    const onRemote = () => setFilters(loadSavedFilters());
+    window.addEventListener(DISCOVER_SETTINGS_EVENT, onRemote);
+    return () => window.removeEventListener(DISCOVER_SETTINGS_EVENT, onRemote);
+  }, []);
+  const [recentMoods, setRecentMoods] = useState<RecentMood[]>([]);
+  const requestIdRef = useRef(0);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+
+  // Signed-in readers get their recent moods from Firestore.
+  useEffect(() => {
+    if (!isSignedIn) {
+      setRecentMoods([]);
+      return;
+    }
+    getRecentMoods(5).then(setRecentMoods);
+  }, [isSignedIn]);
+
+  /**
+   * @param record  Save to recent moods (only for searches the reader started).
+   */
+  const fetchRecommendations = async (targetMood: string, isNextBatch = false, record = false) => {
+    const cleanMood = targetMood.trim() || DEFAULT_MOOD;
+    const requestId = ++requestIdRef.current;
+    const activeFilters = filtersRef.current;
+    setLastQuery(cleanMood);
+
+    if (record && isSignedIn) {
+      saveRecentMood(cleanMood).then(() => getRecentMoods(5).then(setRecentMoods));
+    }
+    // Mood Memory: remember the mapped before-mood (3-hour pre-fill for "Log session").
+    if (record) rememberDiscoverMood(cleanMood);
+    const moodBefore = isSignedIn ? moodFromDiscoverQuery(cleanMood) : null;
+    // Anonymous usage: the mapped mood and the language filter only, never the text.
+    const tracked = record && !isNextBatch && isSignedIn;
+    if (tracked) trackMoodSearch(moodFromDiscoverQuery(cleanMood), activeFilters.language);
+
+    if (!isNextBatch) {
+      clearShownBookIds();
+      setStatus('loading');
+    } else {
+      setIsLoadingMore(true);
+    }
+
+    try {
+      const avoids = getAvoidListFromFeedback();
+      const res = await runRecommendationPipeline(cleanMood, avoids, undefined, activeFilters, isNextBatch, moodBefore);
+      // Ignore responses for searches the user has already replaced.
+      if (requestId !== requestIdRef.current) return;
+
+      const recs = res?.recommendations || [];
+      // A "miss": nothing live matched and we fell back to (or had nothing but) catalogue picks.
+      if (tracked) trackResults(recs.length > 0 && res?.fallbackReason !== 'empty', cleanMood);
+      if (!isNextBatch) {
+        setIsOfflinePicks(Boolean(res?.isFallback));
+        setFallbackReason(res?.fallbackReason);
+      }
+
+      if (recs.length > 0) {
+        if (!isNextBatch) {
+          setRecommendations(recs);
+          setVisibleCount(5);
+          markBooksAsShown(recs.slice(0, 5).map((r) => r.book.id));
+          saveSessionDiscover({
+            prompt: targetMood.trim() || DEFAULT_MOOD,
+            lastQuery: cleanMood,
+            recommendations: recs,
+            visibleCount: 5,
+          });
+        } else {
+          setRecommendations((prev) => {
+            const existingIds = new Set(prev.map((r) => r.book.id));
+            const newBooks = recs.filter((r) => !existingIds.has(r.book.id));
+            const combined = [...prev, ...newBooks];
+            const nextCount = Math.min(prev.length + 5, combined.length);
+            markBooksAsShown(combined.slice(0, nextCount).map((r) => r.book.id));
+            saveSessionDiscover({
+              prompt: targetMood.trim() || DEFAULT_MOOD,
+              lastQuery: cleanMood,
+              recommendations: combined,
+              visibleCount: nextCount,
+            });
+            return combined;
+          });
+          setVisibleCount((prev) => prev + 5);
+        }
+        setStatus('ready');
+      } else if (!isNextBatch) {
+        setRecommendations([]);
+        saveSessionDiscover(null);
+        setStatus('empty');
+      }
+    } catch (err) {
+      console.error('Discover failed to load recommendations:', err);
+      if (requestId === requestIdRef.current && !isNextBatch) {
+        setStatus('error');
+      }
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setIsLoadingMore(false);
+      }
+    }
+  };
+
+  // Initial load only if an explicit query was provided via props
+  useEffect(() => {
+    if (initialQuery) {
+      fetchRecommendations(initialQuery, false);
+    }
+  }, []);
+
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const queryToUse = prompt.trim() || DEFAULT_MOOD;
+    if (!prompt.trim()) {
+      setPrompt(DEFAULT_MOOD);
+    }
+    fetchRecommendations(queryToUse, false, true);
+  };
+
+  const handleChipClick = (chip: string) => {
+    setPrompt(chip);
+    fetchRecommendations(chip, false, true);
+  };
+
+  const updateFilters = (next: DiscoverFilters) => {
+    setFilters(next);
+    filtersRef.current = next;
+    saveFilters(next);
+    clearShownBookIds();
+    if (status !== 'idle' && lastQuery.trim()) {
+      fetchRecommendations(lastQuery, false);
+    }
+  };
+
+  const handleClearRecent = async () => {
+    setRecentMoods([]);
+    await clearRecentMoods();
+  };
+
+  const handleRetry = () => {
+    if (lastQuery.trim()) {
+      fetchRecommendations(lastQuery, false);
+    } else {
+      fetchRecommendations(DEFAULT_MOOD, false);
+    }
+  };
+
+  const handleClear = () => {
+    setPrompt('');
+    clearShownBookIds();
+    setRecommendations([]);
+    saveSessionDiscover(null);
+    setStatus('idle');
+  };
+
+  const handleShowMeMore = () => {
+    if (visibleCount < recommendations.length) {
+      const nextCount = Math.min(visibleCount + 5, recommendations.length);
+      setVisibleCount(nextCount);
+      markBooksAsShown(recommendations.slice(0, nextCount).map((r) => r.book.id));
+    } else {
+      fetchRecommendations(lastQuery, true);
+    }
+  };
+
+  const handleQuoteSelectMood = (selectedMood: string) => {
+    const moodQueryMap: Record<string, string> = {
+      calm: 'Stressed and tired',
+      reflective: 'Deep and philosophical',
+      energize: 'Happy and curious',
+      motivated: 'Bored, fast-paced',
+      romantic: 'Romantic and cozy',
+      curious: 'Happy and curious',
+    };
+    const targetQuery = moodQueryMap[selectedMood] || `${selectedMood.charAt(0).toUpperCase() + selectedMood.slice(1)} mood`;
+    setPrompt(targetQuery);
+    fetchRecommendations(targetQuery, false, true);
+  };
+
+  const filtersActive = hasActiveFilters(filters);
+  const offlineNote =
+    fallbackReason === 'empty'
+      ? filtersActive
+        ? 'Few live matches for these filters, so we added picks from our catalogue.'
+        : 'Few live matches, so we added picks from our catalogue.'
+      : 'Offline picks from our catalogue. Live recommendations are unavailable right now.';
+
+  const visibleRecommendations = recommendations.slice(0, visibleCount);
+  const isLoading = status === 'loading';
+
+  const statusMessage =
+    status === 'idle'
+      ? 'Describe what you are in the mood for and click Discover.'
+      : status === 'loading'
+      ? `Finding books for “${lastQuery}”…`
+      : status === 'ready'
+      ? `Showing ${visibleRecommendations.length} ${visibleRecommendations.length === 1 ? 'book' : 'books'} for “${lastQuery}”${isOfflinePicks ? ' (offline picks)' : ''}.`
+      : status === 'empty'
+      ? `No books matched “${lastQuery}”${filtersActive ? ' with these filters' : ''}.`
+      : 'Recommendations could not be loaded.';
+
+  const chipSuggestions = (
+    <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Try one of these moods">
+      {SOFT_MOOD_CHIPS.filter((c) => c.toLowerCase() !== lastQuery.toLowerCase()).slice(0, 4).map((chip) => (
+        <button
+          key={chip}
+          type="button"
+          onClick={() => handleChipClick(chip)}
+          className="text-xs px-3 py-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-card)] text-[var(--color-ink)] hover:border-[var(--color-ink)]/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+        >
+          {chip}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-10 sm:space-y-12 py-4 sm:py-8 animate-in fade-in duration-200">
+      {/* Calm Literary Quote Carousel */}
+      <QuoteCarousel
+        recentMood={prompt || 'reflective'}
+        onSelectMood={handleQuoteSelectMood}
+      />
+
+      {/* 1. Clean Editorial Heading */}
+      <section className="space-y-3 text-center">
+        <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[var(--color-ink)] text-balance">
+          What are you in the mood to read?
+        </h1>
+        <p className="text-base text-[var(--color-muted)] max-w-xl mx-auto leading-relaxed">
+          Describe the atmosphere, feeling, or style you want to get lost in.
+        </p>
+      </section>
+
+      {/* 2. Mood Input Box & Soft Chips */}
+      <section className="space-y-4">
+        <form
+          onSubmit={handleSearchSubmit}
+          role="search"
+          aria-label="Discover books by mood"
+          className="rounded-[14px] bg-[var(--color-card)] border border-[var(--color-line)] p-4 sm:p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] focus-within:border-[var(--color-ink)]/40 transition-all"
+        >
+          <label
+            htmlFor="mood-input"
+            className="flex items-center gap-2 mb-2 text-xs font-medium text-[var(--color-muted)]"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#D9593D]" aria-hidden="true" />
+            <span>Reading Mood</span>
+          </label>
+
+          <textarea
+            id="mood-input"
+            rows={2}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSearchSubmit();
+              }
+            }}
+            placeholder="e.g. Something gentle and uplifting to cheer me up, or a fast-paced thriller..."
+            className="w-full bg-transparent resize-none border-0 p-0 text-base sm:text-lg text-[var(--color-ink)] placeholder-[var(--color-muted)]/50 focus:outline-none focus:ring-0 leading-relaxed font-sans"
+          />
+
+          <div className="mt-3 pt-3 border-t border-[var(--color-line)]/60 flex items-center justify-between gap-3">
+            <div>
+              {prompt && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="inline-flex items-center gap-1 text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] cursor-pointer py-1 px-1.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Clear</span>
+                </button>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isLoading}
+              onClick={(e) => handleSearchSubmit(e)}
+              aria-label="Discover books for this mood"
+              icon={<ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
+              iconPosition="right"
+            >
+              Discover
+            </Button>
+          </div>
+        </form>
+
+        {/* Soft Mood Chips */}
+        <div
+          className="flex flex-wrap items-center justify-center gap-2 pt-1"
+          role="group"
+          aria-label="Quick moods"
+        >
+          {SOFT_MOOD_CHIPS.map((chip) => {
+            const isActive = prompt.trim().toLowerCase() === chip.toLowerCase();
+            return (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => handleChipClick(chip)}
+                aria-pressed={isActive}
+                className={`text-xs px-3.5 py-1.5 rounded-full border transition-all cursor-pointer font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)] focus-visible:ring-offset-2 ${
+                  isActive
+                    ? 'bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)] shadow-xs'
+                    : 'bg-[var(--color-card)] text-[var(--color-ink)]/75 border-[var(--color-line)] hover:border-[var(--color-ink)]/30 hover:text-[var(--color-ink)]'
+                }`}
+              >
+                {chip}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Gift a Mood entry point */}
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => openGiftComposer()}
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-sm font-medium text-[#B8472C] hover:bg-[#B8472C]/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+          >
+            <Gift className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+            Choosing for a friend? Gift a mood
+          </button>
+        </div>
+
+        {/* Recent moods (signed-in readers, stored in Firestore) */}
+        {isSignedIn && recentMoods.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Your recent moods">
+            <span className="inline-flex items-center gap-1 text-xs text-[var(--color-muted)]">
+              <History className="w-3.5 h-3.5" aria-hidden="true" />
+              Recent:
+            </span>
+            {recentMoods.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleChipClick(m.text)}
+                className="text-xs px-3 py-1 rounded-full border border-dashed border-[var(--color-line)] text-[var(--color-ink)] hover:border-[var(--color-ink)]/40 cursor-pointer max-w-[220px] truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+                title={m.text}
+              >
+                {m.text}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleClearRecent}
+              className="inline-flex items-center gap-0.5 text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] underline underline-offset-2 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+            >
+              <X className="w-3 h-3" aria-hidden="true" />
+              Clear history
+            </button>
+          </div>
+        )}
+
+        {/* Filters */}
+        <fieldset className="flex flex-wrap items-end justify-center gap-2 pt-1 border-0 p-0 m-0 min-w-0">
+          <legend className="sr-only">Refine results</legend>
+          {(
+            [
+              { key: 'language', label: 'Language', options: LANGUAGE_OPTIONS },
+              { key: 'length', label: 'Time available', options: LENGTH_OPTIONS },
+              { key: 'kind', label: 'Fiction or nonfiction', options: KIND_OPTIONS },
+            ] as const
+          ).map(({ key, label, options }) => {
+            const active = filters[key] !== 'any';
+            return (
+              <label key={key} className="flex flex-col gap-1 text-[11px] font-medium text-[var(--color-muted)] min-w-0 max-w-full">
+                <span className="px-1">{label}</span>
+                <select
+                  value={filters[key]}
+                  onChange={(e) => updateFilters({ ...filters, [key]: e.target.value } as DiscoverFilters)}
+                  className={`text-xs rounded-[8px] border px-2.5 py-1.5 max-w-full bg-[var(--color-card)] text-[var(--color-ink)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)] ${
+                    active ? 'border-[var(--color-ink)] font-semibold' : 'border-[var(--color-line)]'
+                  }`}
+                >
+                  {options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={() => updateFilters(DEFAULT_FILTERS)}
+              className="text-xs text-[var(--color-ink)] underline underline-offset-2 px-1 py-1.5 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+            >
+              Clear filters
+            </button>
+          )}
+        </fieldset>
+      </section>
+
+      {/* Screen-reader status for loading / results / errors */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {statusMessage}
+      </p>
+
+      {/* 3. Soft account prompt for visitors: results first, never a forced redirect */}
+      {!isSignedIn && !bannerDismissed && status === 'ready' && (
+        <aside
+          aria-label="Create an account"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-[10px] bg-[var(--color-card)] border border-[var(--color-line)] text-sm"
+        >
+          <p className="text-[var(--color-ink)] flex items-start gap-2">
+            <UserPlus className="w-4 h-4 mt-0.5 text-[#2F6B4F] shrink-0" aria-hidden="true" />
+            <span>
+              <strong className="font-semibold">Create an account to save and personalize.</strong>{' '}
+              <span className="text-[var(--color-muted)]">Keep your shelves, track reading and get picks tuned to your taste.</span>
+            </span>
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            {onCreateAccount && (
+              <Button variant="primary" size="sm" onClick={onCreateAccount}>
+                Create account
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={() => setBannerDismissed(true)}>
+              Not now
+            </Button>
+          </div>
+        </aside>
+      )}
+
+      {/* 4. Results area: idle, loading, error, empty or book cards */}
+      <section className="space-y-6 pt-2" aria-label="Recommendations" aria-busy={isLoading}>
+        {status === 'idle' ? (
+          <div className="py-10 text-center space-y-2 text-[var(--color-muted)]">
+            <p className="font-serif text-lg font-medium text-[var(--color-ink)]">
+              Ready to find your next great read?
+            </p>
+            <p className="text-sm max-w-md mx-auto leading-relaxed">
+              Describe what you are in the mood for above, select a mood chip, or click{' '}
+              <button
+                type="button"
+                onClick={() => handleSearchSubmit()}
+                className="font-semibold text-[var(--color-ink)] underline underline-offset-4 hover:opacity-80 cursor-pointer"
+              >
+                Discover
+              </button>{' '}
+              to explore books.
+            </p>
+          </div>
+        ) : isLoading ? (
+          <div className="space-y-4" aria-hidden="true">
+            <p className="text-center text-sm text-[var(--color-muted)]">
+              Finding books for “{lastQuery}”…
+            </p>
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-5 animate-pulse flex flex-col sm:flex-row gap-5"
+              >
+                <div className="w-[105px] h-[155px] bg-[var(--color-line)]/40 rounded-[6px] shrink-0" />
+                <div className="flex-1 space-y-3 py-1.5">
+                  <div className="w-1/4 h-3.5 bg-[var(--color-line)]/40 rounded" />
+                  <div className="w-1/2 h-5 bg-[var(--color-line)]/50 rounded" />
+                  <div className="w-full h-10 bg-[var(--color-line)]/25 rounded" />
+                  <div className="w-3/4 h-7 bg-[var(--color-line)]/30 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : status === 'error' ? (
+          <div
+            role="alert"
+            className="p-6 rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] text-center space-y-4"
+          >
+            <p className="font-serif text-lg font-semibold text-[var(--color-ink)]">
+              We couldn’t load recommendations
+            </p>
+            <p className="text-sm text-[var(--color-muted)]">
+              Something went wrong while loading books. Please try again.
+            </p>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleRetry}
+              icon={<RefreshCw className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : status === 'empty' ? (
+          <div className="p-6 sm:p-8 rounded-[12px] border border-dashed border-[var(--color-line)] bg-[var(--color-card)]/50 text-center space-y-4">
+            <BookOpen className="w-6 h-6 mx-auto text-[var(--color-muted)]" strokeWidth={1.5} aria-hidden="true" />
+            <p className="font-serif text-lg font-semibold text-[var(--color-ink)]">
+              Nothing matched “{lastQuery}”
+            </p>
+            <p className="text-sm text-[var(--color-muted)] max-w-md mx-auto">
+              {filtersActive
+                ? 'Your filters may be too narrow. Clear them, or start from one of these moods:'
+                : 'Try describing the feeling a different way, or start from one of these moods:'}
+            </p>
+            {filtersActive && (
+              <Button variant="secondary" size="sm" onClick={() => updateFilters(DEFAULT_FILTERS)}>
+                Clear filters
+              </Button>
+            )}
+            {chipSuggestions}
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {isOfflinePicks && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-muted)] px-1">
+                <p className="inline-flex items-center gap-1.5">
+                  <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{offlineNote}</span>
+                </p>
+                {fallbackReason !== 'empty' && (
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    className="inline-flex items-center gap-1 font-medium text-[var(--color-ink)] underline underline-offset-2 hover:opacity-80 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    Retry live results
+                  </button>
+                )}
+              </div>
+            )}
+
+            {visibleRecommendations.map((rec) => (
+              <BookCard
+                key={rec.book.id}
+                book={rec.book}
+                matchLabel={rec.matchLabel}
+                twoLineOverview={rec.twoLineOverview}
+                whyItFits={rec.whyItFits}
+                reason={rec.reason}
+                moodMemoryNote={rec.moodMemoryNote}
+                onSelectBook={onSelectBook}
+                onAddToShelf={onAddToShelf}
+                isSaved={savedBookIds?.has(rec.book.id)}
+              />
+            ))}
+
+            {/* 5. One "Show me more" button */}
+            {recommendations.length > 0 && (
+              <div className="pt-6 pb-2 flex justify-center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  isLoading={isLoadingMore}
+                  onClick={handleShowMeMore}
+                >
+                  Show me more
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
