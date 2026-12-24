@@ -300,7 +300,12 @@ For each book, write one concise sentence explaining how it fits this specific m
 Give the exact book title, the author's name, and that sentence as the reason.
 Return ONLY compact JSON: {"books": [{"title": "...", "author": "...", "reason": "..."}]}`;
 
-  const books = (await askSarvam(prompt, { name: 'book_picks', schema: BOOKS_SCHEMA }))?.books;
+  const answer = await askSarvam(prompt, {
+    name: 'book_picks',
+    schema: BOOKS_SCHEMA,
+    isComplete: ({ books }) => Array.isArray(books) && books.length >= 6,
+  });
+  const books = answer?.books;
   if (Array.isArray(books)) {
     const picks = books
       .map((item: any) => ({
@@ -309,7 +314,7 @@ Return ONLY compact JSON: {"books": [{"title": "...", "author": "...", "reason":
         reason: String(item?.reason || buildToneReason(undefined, mood)).trim(),
       }))
       .filter((pick) => pick.title && pick.author);
-    if (picks.length >= 6) return picks.slice(0, 12);
+    if (picks.length > 0) return picks.slice(0, 12); // a few good picks beat an error
   }
 
   throw picksUnavailable();
