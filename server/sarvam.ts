@@ -10,6 +10,8 @@ const URL = 'https://api.sarvam.ai/v1/chat/completions';
 const MODEL = 'sarvam-105b';
 /** Covers the whole answer. The browser gives up after 25 s, and the books still have to be verified after this. */
 const TIMEOUT_MS = 14_000;
+/** An answer usually takes 3 to 6 s, so don't retry with less time than this left. */
+const RETRY_NEEDS_MS = 7_000;
 /** The most Sarvam's Starter plan allows. */
 const MAX_TOKENS = 4096;
 
@@ -30,14 +32,26 @@ export function isSarvamAvailable(): boolean {
   return isSarvamConfigured() && Date.now() >= pausedUntil;
 }
 
+interface Ask {
+  name: string;
+  schema: object;
+  temperature?: number;
+}
+
 /**
- * One answer that follows `schema`, or null on any failure. Failures are logged
- * by status only: the prompt holds what the reader typed.
+ * One answer that follows `schema`, or null on any failure. A failure that comes
+ * back quickly (Sarvam is sometimes briefly overloaded) is tried once more.
  */
-export async function askSarvam(
-  prompt: string,
-  { name, schema, temperature }: { name: string; schema: object; temperature?: number }
-): Promise<any | null> {
+export async function askSarvam(prompt: string, ask: Ask): Promise<any | null> {
+  const deadline = Date.now() + TIMEOUT_MS;
+  const first = await attempt(prompt, ask, TIMEOUT_MS);
+  const left = deadline - Date.now();
+  if (first !== null || left < RETRY_NEEDS_MS || !isSarvamAvailable()) return first;
+  return attempt(prompt, ask, left);
+}
+
+/** Failures are logged by status only: the prompt holds what the reader typed. */
+async function attempt(prompt: string, { name, schema, temperature }: Ask, timeoutMs: number): Promise<any | null> {
   try {
     const res = await fetch(URL, {
       method: 'POST',
@@ -50,7 +64,7 @@ export async function askSarvam(
         response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
         ...(temperature === undefined ? {} : { temperature }),
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       console.error(`[sarvam] ${name}: HTTP ${res.status}`);

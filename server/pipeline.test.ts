@@ -182,6 +182,16 @@ describe('getPipelineRecommendations', () => {
     await expect(getPipelineRecommendations('I am sad and need cheering up')).rejects.toMatchObject({ status: 503 });
   });
 
+  it('Sarvam briefly overloaded: tries once more', async () => {
+    const books = Array.from({ length: 12 }, (_, i) => ({ title: `Second Try ${i + 1}`, author: 'Some Author', reason: 'Fits.' }));
+    sarvam.mockResolvedValueOnce(json({}, 503)).mockResolvedValue(answer(JSON.stringify({ books })));
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    expect((await getPipelineRecommendations('I need a good laugh')).recommendations).toHaveLength(12);
+    expect(sarvam).toHaveBeenCalledTimes(2);
+  });
+
   it('caches a successful answer for the same query', async () => {
     sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
