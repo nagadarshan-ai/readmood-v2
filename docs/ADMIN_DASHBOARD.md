@@ -54,7 +54,8 @@ Roles live only in Firebase custom claims (`role: "owner" | "admin"`).
    No new composite indexes are needed.
 3. **First owner**: sign up in the app with your email and verify it, then locally, with the
    service-account JSON in `.env.local`:
-   `npm run make-admin -- you@example.com`. Sign out and back in, then open `/admin`.
+   `npm run make-admin -- you@example.com`. Without a terminal or key file, use Google Cloud Shell instead
+   (SETUP_V2.md, step 8). Sign out and back in, then open `/admin`.
 4. **Cron** is in `vercel.json` (`30 19 * * *`, once a day, which the Hobby plan allows; Hobby runs
    it at some point within that hour). Cron jobs run on **Production deployments only**.
    Backfill a day: `curl -H "Authorization: Bearer $CRON_SECRET" "https://<site>/api/cron/rollup?day=2026-11-11"`.
