@@ -3,7 +3,7 @@ import { renderAuthEmail, toReadMoodActionLink } from './authEmails.ts';
 
 const SITE = 'https://readmode.vercel.app';
 const FB =
-  'https://demo-readmood-v2.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=ABCdef123_-xyz&apiKey=AIzaKEY&continueUrl=https%3A%2F%2Freadmode.vercel.app%2F&lang=en';
+  'https://readmood-v2.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=ABCdef123_-xyz&apiKey=AIzaKEY&continueUrl=https%3A%2F%2Freadmode.vercel.app%2F&lang=en';
 
 describe('toReadMoodActionLink', () => {
   it('points the link at ReadMood and drops the API key', () => {

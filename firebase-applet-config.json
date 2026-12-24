@@ -1,12 +1,12 @@
 {
-  "projectId": "demo-readmood-v2",
-  "appId": "1:000000000000:web:0000000000000000000000",
-  "apiKey": "replace-with-your-firebase-web-api-key",
-  "authDomain": "demo-readmood-v2.firebaseapp.com",
+  "projectId": "readmood-v2",
+  "appId": "1:464024486884:web:45fa2042b4925d81c2bdf1",
+  "apiKey": "AIzaSyDpO5EAJI8iZcyav23hXwtiM4SjzFX95Do",
+  "authDomain": "readmood-v2.firebaseapp.com",
   "firestoreDatabaseId": "(default)",
-  "storageBucket": "demo-readmood-v2.firebasestorage.app",
-  "messagingSenderId": "000000000000",
-  "measurementId": "",
+  "storageBucket": "readmood-v2.firebasestorage.app",
+  "messagingSenderId": "464024486884",
+  "measurementId": "G-1KFBKCBJRF",
   "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }

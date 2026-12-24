@@ -190,8 +190,8 @@ Already covered before this step (not duplicated): the auth helper's 500 / 401 /
 npm run build && node scripts/baseline/bundle-sizes.mjs
 
 # 2. Emulators + seed + test users (password secret123)
-npx firebase emulators:start --only firestore,auth --project demo-readmood-v2
-export FIREBASE_PROJECT_ID=demo-readmood-v2 \
+npx firebase emulators:start --only firestore,auth --project readmood-v2
+export FIREBASE_PROJECT_ID=readmood-v2 \
   FIRESTORE_DATABASE_ID='(default)' \
   FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199
 npm run seed:analytics

@@ -14,10 +14,10 @@
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-readmood \"vitest run --config tests/rules/vitest.config.ts\"",
     "seed:mood": "tsx scripts/seed-mood-memory.ts",
     "test:emulator": "firebase emulators:exec --only firestore,auth,storage --project demo-readmood \"vitest run --config tests/vitest.emulator.config.ts\"",
-    "test:e2e": "firebase emulators:exec --only firestore,auth --project demo-readmood-v2 \"node tests/e2e/gift.e2e.mjs\"",
+    "test:e2e": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/gift.e2e.mjs\"",
     "check:functions": "node scripts/check-functions.mjs",
     "test:e2e:deployed": "node tests/e2e/gift.deployed.e2e.mjs",
-    "test:e2e:reader": "firebase emulators:exec --only firestore,auth --project demo-readmood-v2 \"node tests/e2e/readerData.e2e.mjs\"",
+    "test:e2e:reader": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/readerData.e2e.mjs\"",
     "make-admin": "tsx scripts/make-admin.ts",
     "seed:analytics": "tsx scripts/seed-analytics.ts"
   },

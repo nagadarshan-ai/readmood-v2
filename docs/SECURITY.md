@@ -72,7 +72,7 @@ Limits without "(per instance)" are shared across serverless instances (Firestor
 
 ```bash
 npx firebase login
-npx firebase deploy --only firestore:rules,storage --project demo-readmood-v2
+npx firebase deploy --only firestore:rules,storage --project readmood-v2
 ```
 
 ## 4. Secrets

@@ -4,7 +4,7 @@
 > (live at [readmode.vercel.app](https://readmode.vercel.app)), which was built before this repo existed.
 > New features will be added on top, in later commits.
 >
-> The original's Firebase project details were replaced with placeholders. See [SETUP_V2.md](SETUP_V2.md).
+> V2 uses its own Firebase project, separate from the original's. See [SETUP_V2.md](SETUP_V2.md).
 
 # Mood-Based Book Finder: How It Works
 
@@ -94,7 +94,7 @@ Set these for **Production and Preview**. `GET /api/health` reports each one as 
 
 | Variable | Required | Format / purpose |
 |---|---|---|
-| `FIREBASE_SERVICE_ACCOUNT` | **yes** | The complete service-account key file as one value: either the **raw JSON exactly as downloaded** (starts with `{`, multi-line is fine) or **that JSON base64-encoded** (no line breaks). Not separate variables. `private_key` may contain real newlines or `\n` escapes. Get it from Firebase Console → Project settings → Service accounts → *Generate new private key* (project `demo-readmood-v2`). Without it, every signed-in gift route returns `500 server_misconfigured`, and Mood Memory personalisation is off. |
+| `FIREBASE_SERVICE_ACCOUNT` | **yes** | The complete service-account key file as one value: either the **raw JSON exactly as downloaded** (starts with `{`, multi-line is fine) or **that JSON base64-encoded** (no line breaks). Not separate variables. `private_key` may contain real newlines or `\n` escapes. Get it from Firebase Console → Project settings → Service accounts → *Generate new private key* (project `readmood-v2`). Without it, every signed-in gift route returns `500 server_misconfigured`, and Mood Memory personalisation is off. |
 | `FIRESTORE_DATABASE_ID` | yes | `(default)`. V2 uses the project's default database; the original app used a named one. |
 | `GEMINI_API_KEY` | recommended | Gemini picks the books for a mood (Discover and gift suggestions) and writes the quote carousel. Without it, the server falls back to fixed per-mood book lists and built-in quotes. |
 | `GOOGLE_BOOKS_API_KEY` | recommended | Covers, summaries and links when the server verifies picked books. Without it, calls use Google's anonymous per-IP quota, which shared Vercel IPs run out of, and verification falls back to Open Library (fewer covers, no prices). |

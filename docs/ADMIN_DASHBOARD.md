@@ -50,7 +50,7 @@ Roles live only in Firebase custom claims (`role: "owner" | "admin"`).
    (Production; Preview if you test the cron there), `FIREBASE_WEB_API_KEY`, and `MIN_GROUP_SIZE=1`
    in Preview and Development only. `FIREBASE_SERVICE_ACCOUNT` and `FIRESTORE_DATABASE_ID` are already set.
    Check with `GET /api/health`: `analyticsConfigured` and `cronSecretSet` must both be `true`.
-2. **Deploy Firestore rules**: `npx firebase deploy --only firestore:rules --project demo-readmood-v2`.
+2. **Deploy Firestore rules**: `npx firebase deploy --only firestore:rules --project readmood-v2`.
    No new composite indexes are needed.
 3. **First owner**: sign up in the app with your email and verify it, then locally, with the
    service-account JSON in `.env.local`:
@@ -93,9 +93,9 @@ settings → General → *Web API key*. It is a public identifier, but if the ke
 ## Seeing it populated locally
 
 ```
-npx firebase emulators:start --only firestore,auth --project demo-readmood-v2
+npx firebase emulators:start --only firestore,auth --project readmood-v2
 # second terminal (same env for every command):
-export FIREBASE_PROJECT_ID=demo-readmood-v2 FIRESTORE_DATABASE_ID='(default)' \
+export FIREBASE_PROJECT_ID=readmood-v2 FIRESTORE_DATABASE_ID='(default)' \
        FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199
 npm run seed:analytics                      # 30 days, 450 fake readers
 # create a verified user in the app (VITE_USE_FIREBASE_EMULATORS=true npm run dev), then:

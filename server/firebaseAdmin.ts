@@ -16,7 +16,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { errorSummary } from '../shared/redact.ts';
 
 // Same values as firebase-applet-config.json (not imported: JSON imports are fragile in serverless ESM).
-const DEFAULT_PROJECT_ID = 'demo-readmood-v2';
+const DEFAULT_PROJECT_ID = 'readmood-v2';
 const DEFAULT_DATABASE_ID = '(default)';
 const APP_NAME = 'readmood-api';
 

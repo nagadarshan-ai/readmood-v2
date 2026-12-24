@@ -18,7 +18,7 @@ import { getAuth } from 'firebase-admin/auth';
 
 const PORT = 3917;
 const BASE = `http://localhost:${PORT}`;
-const PROJECT = 'demo-readmood-v2';
+const PROJECT = 'readmood-v2';
 const SHOTS = 'tests/e2e/screenshots';
 mkdirSync(SHOTS, { recursive: true });
 
