@@ -12,7 +12,7 @@ export interface AuthEmailInput {
   link: string;
   email: string;
   displayName?: string | null;
-  /** e.g. https://readmode.vercel.app */
+  /** e.g. https://readmood-v2.vercel.app */
   siteUrl: string;
 }
 

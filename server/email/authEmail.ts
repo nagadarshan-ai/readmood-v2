@@ -59,7 +59,7 @@ const BodySchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254).optional(),
 });
 
-const DEFAULT_SITE = 'https://readmode.vercel.app';
+const DEFAULT_SITE = 'https://readmood-v2.vercel.app';
 
 /**
  * Where the email's link points. A reset link must never point at a host an

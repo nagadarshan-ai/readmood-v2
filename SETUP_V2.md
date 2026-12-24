@@ -16,6 +16,15 @@ original ReadMood app. The project ID and web config are already in the code
    `README.md` explains each one.
 6. **Add V2's Vercel address** in Firebase → Authentication → Settings → Authorized domains.
 7. **Set `APP_URL`** in Vercel to V2's address (`https://…`) and redeploy.
+8. **Make yourself the first admin** (after step 5): sign in to V2 with Google once, open
+   [Google Cloud Shell](https://shell.cloud.google.com) with the Google account that owns the Firebase
+   project, and run this with your sign-in email. It needs no key file:
+
+   ```sh
+   git clone https://github.com/nagadarshan-ai/readmood-v2 && bash readmood-v2/scripts/make-owner.sh you@example.com
+   ```
+
+   Then sign out of V2, sign in again and open `/admin`.
 
 The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it, leave
 `FIREBASE_STORAGE_BUCKET` empty and don't deploy `storage.rules`.
@@ -35,6 +44,3 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
 - **Not needed**: Cloud Storage, a custom domain, and the offline book-data pipeline (Neon and a storage bucket).
 
 Never commit the service-account key file or put secret keys in this public repo.
-
-The original address, `readmode.vercel.app`, is still written in `index.html`, `vercel.json`,
-`server/guard.ts`, `server/email/authEmail.ts`, some tests and the docs. Change it once V2 has its own address.

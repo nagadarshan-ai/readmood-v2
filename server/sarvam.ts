@@ -12,6 +12,8 @@ const TRANSLATE_URL = 'https://api.sarvam.ai/translate';
 const MODEL = 'sarvam-105b';
 /** Covers the whole answer. The browser gives up after 25 s, and the books still have to be verified after this. */
 export const CHAT_TIMEOUT_MS = 14_000;
+/** An answer usually takes 3 to 6 s, so don't retry with less time than this left. */
+const RETRY_NEEDS_MS = 7_000;
 /** The most Sarvam's Starter plan allows. */
 const MAX_TOKENS = 4096;
 /** The longest text Sarvam Translate accepts. */
@@ -36,14 +38,29 @@ export function isSarvamAvailable(): boolean {
 
 const jsonHeaders = () => ({ 'content-type': 'application/json', 'api-subscription-key': process.env.SARVAM_API_KEY!.trim() });
 
+interface Ask {
+  name: string;
+  schema: object;
+  temperature?: number;
+}
+
 /**
- * One answer that follows `schema`, or null on any failure. Failures are logged
- * by status only: the prompt holds what the reader typed.
+ * One answer that follows `schema`, or null on any failure. A failure that comes
+ * back quickly (Sarvam is sometimes briefly overloaded) is tried once more.
  */
 export async function askSarvam(
   prompt: string,
-  { name, schema, temperature, timeoutMs = CHAT_TIMEOUT_MS }: { name: string; schema: object; temperature?: number; timeoutMs?: number }
+  { timeoutMs = CHAT_TIMEOUT_MS, ...ask }: Ask & { timeoutMs?: number }
 ): Promise<any | null> {
+  const deadline = Date.now() + timeoutMs;
+  const first = await attempt(prompt, ask, timeoutMs);
+  const left = deadline - Date.now();
+  if (first !== null || left < RETRY_NEEDS_MS || !isSarvamAvailable()) return first;
+  return attempt(prompt, ask, left);
+}
+
+/** Failures are logged by status only: the prompt holds what the reader typed. */
+async function attempt(prompt: string, { name, schema, temperature }: Ask, timeoutMs: number): Promise<any | null> {
   try {
     const res = await fetch(CHAT_URL, {
       method: 'POST',

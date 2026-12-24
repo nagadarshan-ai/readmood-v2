@@ -26,7 +26,7 @@ No new Vercel function: the endpoint shares `api/events.ts` (11 of 12 functions 
    `SMTP_USER` = that Gmail address, `SMTP_PASS` = the app password. Redeploy.
 3. **Firebase's own emails** should also open the branded page: Firebase console →
    Authentication → Templates → any template → pencil → **Customize action URL** →
-   `https://readmode.vercel.app/auth/action` → Save. Do this *after* the deploy that includes
+   `https://readmood-v2.vercel.app/auth/action` → Save. Do this *after* the deploy that includes
    `/auth/action`, or links will 404.
 
 Gmail allows about 500 emails a day from a personal account. Limits per hour: 10 per IP,
@@ -35,7 +35,7 @@ Gmail allows about 500 emails a day from a personal account. Limits per hour: 10
 ## Security notes
 
 - The reset endpoint always answers `{ ok: true }`, so it never reveals whether an account exists.
-- Links only ever point at `APP_URL`, `readmode.vercel.app`, `AUTH_EMAIL_HOSTS` or localhost
+- Links only ever point at `APP_URL`, `readmood-v2.vercel.app`, `AUTH_EMAIL_HOSTS` or localhost
   (never a host taken from an untrusted header).
 - `/auth/action` removes the one-time code from the address bar on load, and is served with
   `no-store`, `noindex` and `Referrer-Policy: no-referrer`.

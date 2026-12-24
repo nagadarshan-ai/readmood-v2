@@ -19,9 +19,9 @@ describe('parseActionParams', () => {
 });
 
 describe('safeContinueUrl', () => {
-  const origin = 'https://readmode.vercel.app';
+  const origin = 'https://readmood-v2.vercel.app';
   it('keeps same-origin paths', () => {
-    expect(safeContinueUrl('https://readmode.vercel.app/library?x=1', origin)).toBe('/library?x=1');
+    expect(safeContinueUrl('https://readmood-v2.vercel.app/library?x=1', origin)).toBe('/library?x=1');
     expect(safeContinueUrl('/settings', origin)).toBe('/settings');
   });
   it('drops other origins and junk', () => {

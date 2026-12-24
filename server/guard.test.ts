@@ -25,7 +25,7 @@ function call(handler: HttpHandler, opts: { method?: string; origin?: string; ho
       out.headers[k.toLowerCase()] = v;
     },
   };
-  const headers: Record<string, string> = { host: opts.host || 'readmode.vercel.app' };
+  const headers: Record<string, string> = { host: opts.host || 'readmood-v2.vercel.app' };
   if (opts.origin) headers.origin = opts.origin;
   if (opts.contentLength !== undefined) headers['content-length'] = String(opts.contentLength);
   return Promise.resolve(handler({ method: opts.method || 'POST', headers, body: opts.body }, res)).then(() => out);
@@ -44,9 +44,9 @@ describe('CORS', () => {
   });
 
   it('allows the page’s own origin and echoes it with Vary: Origin', async () => {
-    const r = await call(guarded(ok), { origin: 'https://readmode.vercel.app' });
+    const r = await call(guarded(ok), { origin: 'https://readmood-v2.vercel.app' });
     expect(r.status).toBe(200);
-    expect(r.headers['access-control-allow-origin']).toBe('https://readmode.vercel.app');
+    expect(r.headers['access-control-allow-origin']).toBe('https://readmood-v2.vercel.app');
     expect(r.headers.vary).toBe('Origin');
   });
 
@@ -54,13 +54,13 @@ describe('CORS', () => {
     process.env.VERCEL_URL = 'readmode-abc123-team.vercel.app';
     process.env.VERCEL_BRANCH_URL = 'readmode-git-feature-team.vercel.app';
     for (const origin of ['https://readmode-abc123-team.vercel.app', 'https://readmode-git-feature-team.vercel.app']) {
-      const r = await call(guarded(ok), { origin, host: 'readmode.vercel.app' });
+      const r = await call(guarded(ok), { origin, host: 'readmood-v2.vercel.app' });
       expect(r.status).toBe(200);
     }
   });
 
   it('rejects any other origin with 403 and no CORS headers', async () => {
-    for (const origin of ['https://evil.example', 'https://readmode.vercel.app.evil.example', 'https://readmode-evil.vercel.app', 'null']) {
+    for (const origin of ['https://evil.example', 'https://readmood-v2.vercel.app.evil.example', 'https://readmode-evil.vercel.app', 'null']) {
       const r = await call(guarded(ok), { origin });
       expect(r.status).toBe(403);
       expect(r.headers['access-control-allow-origin']).toBeUndefined();
@@ -68,14 +68,14 @@ describe('CORS', () => {
   });
 
   it('allows localhost only outside production', async () => {
-    const req = { headers: { host: 'readmode.vercel.app' } };
+    const req = { headers: { host: 'readmood-v2.vercel.app' } };
     expect(isAllowedOrigin('http://localhost:3000', req, { VERCEL_ENV: 'preview' })).toBe(true);
     expect(isAllowedOrigin('http://localhost:3000', req, { VERCEL_ENV: 'production' })).toBe(false);
   });
 
   it('answers preflight from an allowed origin without running the route', async () => {
     const route = vi.fn(ok);
-    const r = await call(guarded(route), { method: 'OPTIONS', origin: 'https://readmode.vercel.app' });
+    const r = await call(guarded(route), { method: 'OPTIONS', origin: 'https://readmood-v2.vercel.app' });
     expect(r.status).toBe(204);
     expect(r.headers['access-control-allow-headers']).toContain('Authorization');
     expect(route).not.toHaveBeenCalled();
