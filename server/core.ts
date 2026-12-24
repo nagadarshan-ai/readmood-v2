@@ -313,13 +313,14 @@ ${wanted}
 The reason is one concise sentence in ${reasonsIn} explaining how the book fits this specific mood.
 Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin": "...", "author": "...", "authorLatin": "..."' : '"author": "..."'}, "reason": "..."}]}`;
 
-  const books = (
-    await askSarvam(prompt, {
-      name: 'book_picks',
-      schema: language ? INDIAN_BOOKS_SCHEMA : BOOKS_SCHEMA,
-      timeoutMs: chatTimeout(deadline),
-    })
-  )?.books;
+  const answer = await askSarvam(prompt, {
+    name: 'book_picks',
+    schema: language ? INDIAN_BOOKS_SCHEMA : BOOKS_SCHEMA,
+    timeoutMs: chatTimeout(deadline),
+    // A small literature can honestly give a short list; anything else is worth asking again.
+    isComplete: ({ books }) => Array.isArray(books) && (Boolean(language) || books.length >= 6),
+  });
+  const books = answer?.books;
   if (Array.isArray(books)) {
     const picks = books
       .map((item: any) => ({
@@ -330,8 +331,7 @@ Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin"
         authorLatin: String(item?.authorLatin || '').trim() || undefined,
       }))
       .filter((pick) => pick.title && pick.author);
-    // A small literature can honestly give a short list.
-    if (picks.length >= (language ? 0 : 6)) return picks.slice(0, 12);
+    if (language || picks.length > 0) return picks.slice(0, 12); // a few good picks beat an error
   }
   throw picksUnavailable();
 }

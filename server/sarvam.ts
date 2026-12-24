@@ -42,11 +42,14 @@ interface Ask {
   name: string;
   schema: object;
   temperature?: number;
+  /** False for an answer worth asking again for, such as a list with too few items. */
+  isComplete?: (answer: any) => boolean;
 }
 
 /**
- * One answer that follows `schema`, or null on any failure. A failure that comes
- * back quickly (Sarvam is sometimes briefly overloaded) is tried once more.
+ * One answer that follows `schema`, or null on any failure. A failure or an
+ * incomplete answer that comes back quickly is tried once more; if that fails
+ * too, the incomplete answer is returned.
  */
 export async function askSarvam(
   prompt: string,
@@ -55,8 +58,10 @@ export async function askSarvam(
   const deadline = Date.now() + timeoutMs;
   const first = await attempt(prompt, ask, timeoutMs);
   const left = deadline - Date.now();
-  if (first !== null || left < RETRY_NEEDS_MS || !isSarvamAvailable()) return first;
-  return attempt(prompt, ask, left);
+  if (first !== null && (ask.isComplete?.(first) ?? true)) return first;
+  if (first !== null) console.error(`[sarvam] ${ask.name}: answer was incomplete`);
+  if (left < RETRY_NEEDS_MS || !isSarvamAvailable()) return first;
+  return (await attempt(prompt, ask, left)) ?? first;
 }
 
 /** Failures are logged by status only: the prompt holds what the reader typed. */

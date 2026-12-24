@@ -195,6 +195,19 @@ describe('getPipelineRecommendations', () => {
     expect(sarvam).toHaveBeenCalledTimes(2);
   });
 
+  it('Sarvam answering with too few books: asks again, and shows the few if that fails', async () => {
+    const pick = (i: number) => ({ title: `Pick ${i}`, author: 'Some Author', reason: 'Fits.' });
+    const short = answer(JSON.stringify({ books: [pick(1)] }));
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    sarvam.mockResolvedValueOnce(short).mockResolvedValueOnce(answer(JSON.stringify({ books: Array.from({ length: 12 }, (_, i) => pick(i)) })));
+    expect((await getPipelineRecommendations('I need a good laugh')).recommendations).toHaveLength(12);
+
+    sarvam.mockResolvedValueOnce(short).mockResolvedValueOnce(json({}, 503));
+    expect((await getPipelineRecommendations('something calm')).recommendations).toHaveLength(1);
+  });
+
   it('caches a successful answer for the same query', async () => {
     sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
