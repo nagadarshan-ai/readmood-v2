@@ -90,6 +90,8 @@ export interface PipelineResponse {
   /** True when these are offline picks from the local catalogue, not live results. */
   isFallback?: boolean;
   fallbackReason?: 'error' | 'timeout' | 'empty';
+  /** True when the app has no books to recommend from yet (nothing was wrong with the search). */
+  noBooksYet?: boolean;
   cached?: boolean;
   /** True when the API re-ranked results using this reader's Mood Memory. */
   personalized?: boolean;
@@ -107,7 +109,8 @@ export interface PipelineResponse {
  * 1. Returns the 30-minute client cache when it has this request.
  * 2. Otherwise calls POST /api/recommendations/pipeline (25 s timeout).
  * 3. Fewer than 3 live results, a timeout or an error → offline picks from the
- *    built-in catalogue, so the reader never gets an empty screen.
+ *    app's own catalogue. While that is empty the result can be empty too:
+ *    `noBooksYet` and `fallbackReason` say why.
  * `onCandidatesArrived` is called with whatever is shown.
  */
 export async function runRecommendationPipeline(
@@ -150,7 +153,8 @@ export async function runRecommendationPipeline(
 
   const offline = (
     fallbackReason: 'error' | 'timeout' | 'empty',
-    liveFirst: BookRecommendation[] = []
+    liveFirst: BookRecommendation[] = [],
+    noBooksYet = false
   ): PipelineResponse => {
     // Rank the whole catalogue for this mood. Books shown for an earlier, different
     // mood are not excluded: with a small catalogue that would hide the best fits.
@@ -169,8 +173,9 @@ export async function runRecommendationPipeline(
       needsClarification: false,
       search_queries: [req],
       recommendations: fallbackRecs,
-      isFallback: true,
+      isFallback: fallbackRecs.length > liveFirst.length,
       fallbackReason,
+      noBooksYet: noBooksYet && fallbackRecs.length === 0,
     };
   };
 
@@ -211,7 +216,7 @@ export async function runRecommendationPipeline(
     // Nothing (or almost nothing) live matched: top up with mood-matched catalogue picks
     // rather than showing an empty or one-book page.
     if (recommendations.length < MIN_LIVE_RESULTS) {
-      return offline('empty', recommendations);
+      return offline('empty', recommendations, Boolean(data.noBooksYet));
     }
 
     saveDiscoveredBooks(recommendations.map((r) => r.book));

@@ -2,7 +2,7 @@
  * Sarvam 105B (https://docs.sarvam.ai): picks books for a mood and writes the
  * quote carousel. Server only; the key never reaches the browser.
  *
- * Env: SARVAM_API_KEY. Without it callers use their built-in lists.
+ * Env: SARVAM_API_KEY. Without it there are no picks or quotes.
  */
 import { errorSummary } from '../shared/redact.ts';
 

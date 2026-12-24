@@ -20,7 +20,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 |---|---|---|---|
 | 1.1 | Type a mood ("I feel stressed and want something calm") and search | Up to 12 books with cover, title, author, match label and a one-line reason | `server/pipeline.test.ts` |
 | 1.2 | Tap a quick-mood chip | Same as 1.1 for that mood | — |
-| 1.3 | Search with Sarvam down / no key | Still shows books (built-in mood lists) | `server/pipeline.test.ts` |
+| 1.3 | Search with no Sarvam key / Sarvam down | Catalogue books if there are any. With an empty catalogue: "No books yet" (no key) or an error with Retry (Sarvam down) | `server/pipeline.test.ts` |
 | 1.4 | Search with Google Books down / no key | Still shows books (Open Library, then typographic covers) | `server/pipeline.test.ts` |
 | 1.5 | Same search twice | Second answer is instant (cached for 30 min) | `server/pipeline.test.ts` |
 | 1.6 | Filters: language, fiction / nonfiction, length, genre | Every result respects every filter | `server/handlers.test.ts` (partly) |
@@ -29,7 +29,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.9 | "Not my mood" on a result | Book is hidden or marked; next searches avoid similar picks | — |
 | 1.10 | "More like this" on a result | New list of similar books | — |
 | 1.11 | Recent moods row | Shows your last moods; tapping one re-runs it | — |
-| 1.12 | Quote carousel | Quotes rotate; fallback quotes when Sarvam is off | — |
+| 1.12 | Quote carousel | Quotes rotate; hidden when Sarvam is off | — |
 | 1.13 | Signed out | Discover works; Library / Insights ask you to sign in | — |
 
 ## 2. Book details and prices

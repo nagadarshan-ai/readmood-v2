@@ -5,7 +5,9 @@
 import { normalizeSynopsis, toOverview } from '../shared/text.ts';
 import { buildToneReason } from '../shared/moodProfile.ts';
 import { fetchWithTimeout } from './net.ts';
-import { askSarvam, isSarvamAvailable } from './sarvam.ts';
+import { HttpError } from './http.ts';
+import { askSarvam, isSarvamAvailable, isSarvamConfigured } from './sarvam.ts';
+import { CATALOG_BOOKS } from '../src/api/catalog.ts';
 import {
   DEFAULT_FILTERS,
   DiscoverFilters,
@@ -247,178 +249,6 @@ interface BookPick {
   reason: string;
 }
 
-function getDeterministic12Books(moodInput: string, _avoid: string[] = []): BookPick[] {
-  const lower = moodInput.toLowerCase();
-
-  if (lower.includes('cheer') || lower.includes('laugh') || (lower.includes('sad') && !lower.includes('cry'))) {
-    return [
-      { title: 'A Man Called Ove', author: 'Fredrik Backman', reason: 'A heartwarming story about community, warmth, and finding joy in unexpected places.' },
-      { title: 'The House in the Cerulean Sea', author: 'TJ Klune', reason: 'A wonderfully uplifting cozy fantasy that feels like an emotional warm hug.' },
-      { title: 'Hyperbole and a Half', author: 'Allie Brosh', reason: 'Hilarious, honest, and delightfully funny reflections about navigating life.' },
-      { title: 'Good Omens', author: 'Neil Gaiman', reason: 'A clever, laugh-out-loud comedy about an angel and a demon preventing the apocalypse.' },
-      { title: 'The Rosie Project', author: 'Graeme Simsion', reason: 'A charming, upbeat romantic comedy about love and embracing idiosyncrasies.' },
-      { title: 'Eleanor Oliphant Is Completely Fine', author: 'Gail Honeyman', reason: 'A heartwarming journey of friendship, healing, and human connection.' },
-      { title: "Where'd You Go, Bernadette", author: 'Maria Semple', reason: 'A sharply witty, heartwarming family comedy full of warmth.' },
-      { title: 'Anxious People', author: 'Fredrik Backman', reason: 'A quirky, compassionate comedy about everyday people helping each other.' },
-      { title: 'Less', author: 'Andrew Sean Greer', reason: 'A buoyant, Pulitzer Prize-winning comedy of self-discovery and love.' },
-      { title: "The Hitchhiker's Guide to the Galaxy", author: 'Douglas Adams', reason: 'Brilliant cosmic wit, absurdity, and sheer philosophical humor.' },
-      { title: 'Me Talk Pretty One Day', author: 'David Sedaris', reason: 'Irresistibly funny, witty autobiographical essays guaranteed to make you smile.' },
-      { title: 'Guards! Guards!', author: 'Terry Pratchett', reason: 'Pure comedic brilliance and optimism disguised as a satirical fantasy.' },
-    ];
-  }
-
-  if (lower.includes('cry') || lower.includes('tear') || (lower.includes('sad') && lower.includes('cry'))) {
-    return [
-      { title: 'A Little Life', author: 'Hanya Yanagihara', reason: 'An intensely powerful, heartbreaking exploration of trauma and brotherly love.' },
-      { title: 'The Fault in Our Stars', author: 'John Green', reason: 'A deeply poignant, beautiful tearjerker about life and first love.' },
-      { title: 'A Monster Calls', author: 'Patrick Ness', reason: 'A gorgeous, devastating tale of grief, love, and emotional acceptance.' },
-      { title: 'The Kite Runner', author: 'Khaled Hosseini', reason: 'A profound, emotionally staggering journey of redemption and guilt.' },
-      { title: 'When Breath Becomes Air', author: 'Paul Kalanithi', reason: 'An unforgettable, beautifully written memoir on mortality and meaning.' },
-      { title: 'Never Let Me Go', author: 'Kazuo Ishiguro', reason: 'A hauntingly tender masterpiece about memory, love, and loss.' },
-      { title: 'The Book Thief', author: 'Markus Zusak', reason: 'A breathtakingly poignant story narrated by Death about the resilience of love.' },
-      { title: 'Atonement', author: 'Ian McEwan', reason: 'A shattering, brilliant novel on tragic guilt, war, and the power of narrative.' },
-      { title: 'The Song of Achilles', author: 'Madeline Miller', reason: 'A devastatingly romantic, lyrical tragedy that stays with you long after.' },
-      { title: 'Everything I Never Told You', author: 'Celeste Ng', reason: 'A tender, emotional exploration of familial secrets and quiet heartbreak.' },
-      { title: 'Norwegian Wood', author: 'Haruki Murakami', reason: 'A melancholic, atmospheric portrait of youth, loss, and romantic grief.' },
-      { title: 'Pachinko', author: 'Min Jin Lee', reason: 'A sweeping, emotionally rich multi-generational saga of hardship and love.' },
-    ];
-  }
-
-  if (lower.includes('stress') || lower.includes('tired') || lower.includes('exhaust') || lower.includes('burnout')) {
-    return [
-      { title: 'A Psalm for the Wild-Built', author: 'Becky Chambers', reason: 'A deeply calming, restorative solace exploring purpose with a tea monk and a robot.' },
-      { title: 'The Comfort Book', author: 'Matt Haig', reason: 'Gentle, short reflections and reminders that offer immediate soothing calm.' },
-      { title: 'The Little Paris Bookshop', author: 'Nina George', reason: 'A slow-paced, charming literary prescription for tired souls on a floating barge.' },
-      { title: 'Before the Coffee Gets Cold', author: 'Toshikazu Kawaguchi', reason: 'A peaceful, heartwarming Tokyo cafe fable about love and second chances.' },
-      { title: 'The Blue Castle', author: 'L.M. Montgomery', reason: 'A delightfully cozy, liberating escape into the pine woods of Muskoka.' },
-      { title: 'The Cat Who Saved Books', author: 'Sosuke Natsukawa', reason: 'A tranquil, bookish fable that celebrates the gentle quiet magic of reading.' },
-      { title: 'Small Things Like These', author: 'Claire Keegan', reason: 'A quiet, luminous short novel of gentle moral beauty and warmth.' },
-      { title: 'The Travelling Cat Chronicles', author: 'Hiro Arikawa', reason: 'A sweet, peaceful journey across Japan centered on companionship.' },
-      { title: 'The Boy, the Mole, the Fox and the Horse', author: 'Charlie Mackesy', reason: 'Short, compassionate, beautifully illustrated reminders of kindness.' },
-      { title: 'Convenience Store Woman', author: 'Sayaka Murata', reason: 'A comforting, delightfully quirky look at finding contentment on your own terms.' },
-      { title: 'The Summer Book', author: 'Tove Jansson', reason: 'A peaceful, sun-warmed island sanctuary depicting an elder and granddaughter.' },
-      { title: 'Peace Is Every Step', author: 'Thich Nhat Hanh', reason: 'Simple, grounding mindfulness meditations to restore internal calm.' },
-    ];
-  }
-
-  if (lower.includes('bored')) {
-    return [
-      { title: 'Dark Matter', author: 'Blake Crouch', reason: 'A relentless, mind-bending sci-fi thriller that grabs you on page one.' },
-      { title: 'The Silent Patient', author: 'Alex Michaelides', reason: 'A shocking psychological thriller packed with twists and high suspense.' },
-      { title: 'Project Hail Mary', author: 'Andy Weir', reason: 'An exhilarating, fast-paced science mystery full of ingenuity and thrills.' },
-      { title: 'Gone Girl', author: 'Gillian Flynn', reason: 'A razor-sharp, gripping masterpiece of psychological suspense.' },
-      { title: 'Red Rising', author: 'Pierce Brown', reason: 'A high-octane, adrenaline-fueled space opera packed with fierce action.' },
-      { title: 'The Martian', author: 'Andy Weir', reason: 'A gripping survival race against time that never slows down.' },
-      { title: 'Verity', author: 'Colleen Hoover', reason: 'A twisted, pulse-pounding romantic thriller you cannot put down.' },
-      { title: 'The 7½ Deaths of Evelyn Hardcastle', author: 'Stuart Turton', reason: 'A dazzling puzzle-box murder mystery combining high suspense.' },
-      { title: 'Six of Crows', author: 'Leigh Bardugo', reason: 'A fast-paced, high-stakes impossible heist with an unforgettable crew.' },
-      { title: 'The Da Vinci Code', author: 'Dan Brown', reason: 'The ultimate lightning-fast page-turner filled with codes and conspiracies.' },
-      { title: 'Recursion', author: 'Blake Crouch', reason: 'A breathless, mind-scrambling thriller about memory and alternate realities.' },
-      { title: 'The Girl with the Dragon Tattoo', author: 'Stieg Larsson', reason: 'A gripping, immersive mystery with relentless narrative drive.' },
-    ];
-  }
-
-  if (lower.includes('lonely')) {
-    return [
-      { title: 'Eleanor Oliphant Is Completely Fine', author: 'Gail Honeyman', reason: 'A deeply relatable story of overcoming isolation through unexpected friendship.' },
-      { title: 'The Midnight Library', author: 'Matt Haig', reason: 'A comforting fable about regrets, possibility, and finding our place in the universe.' },
-      { title: 'The Elegance of the Hedgehog', author: 'Muriel Barbery', reason: 'A philosophical, tender tale of hidden souls finding companionship.' },
-      { title: 'The Storied Life of A.J. Fikry', author: 'Gabrielle Zevin', reason: 'A heartwarming tribute to bookstores and how love finds us in solitary places.' },
-      { title: 'The Lonely City', author: 'Olivia Laing', reason: 'A luminous, empathetic exploration of solitude and art in the modern world.' },
-      { title: 'The Reading List', author: 'Sara Nisha Adams', reason: 'A moving story of an unlikely friendship sparked by library book recommendations.' },
-      { title: 'The Humans', author: 'Matt Haig', reason: 'An endearing, outsider perspective on the beautiful absurdity of human connection.' },
-      { title: 'Normal People', author: 'Sally Rooney', reason: 'A poignant, deeply intimate look at connection, vulnerability, and intimacy.' },
-      { title: 'Klara and the Sun', author: 'Kazuo Ishiguro', reason: 'A touching story of devoted observation and the quiet longing for connection.' },
-      { title: 'A Man Called Ove', author: 'Fredrik Backman', reason: 'Shows how small acts of neighborliness can break through the deepest loneliness.' },
-      { title: 'The House in the Cerulean Sea', author: 'TJ Klune', reason: 'A celebration of chosen family for anyone who has ever felt cast aside.' },
-      { title: 'A Gentleman in Moscow', author: 'Amor Towles', reason: 'A richly charming tale of creating an expansive, meaningful life within bounds.' },
-    ];
-  }
-
-  if (lower.includes('anxious') || lower.includes('worry') || lower.includes('nervous')) {
-    return [
-      { title: 'The Comfort Book', author: 'Matt Haig', reason: 'Gentle, soothing fragments of hope that steady the mind during racing thoughts.' },
-      { title: 'Reasons to Stay Alive', author: 'Matt Haig', reason: 'An empathetic, honest, and profoundly comforting memoir on surviving anxiety.' },
-      { title: 'Braiding Sweetgrass', author: 'Robin Wall Kimmerer', reason: 'Lyrical, grounding indigenous wisdom that connects the soul to nature.' },
-      { title: 'The Anthropocene Reviewed', author: 'John Green', reason: 'Affectionate, quiet essays celebrating the beauty in small everyday things.' },
-      { title: 'The Tao of Pooh', author: 'Benjamin Hoff', reason: 'A delightfully simple, unstressed approach to navigating life without worry.' },
-      { title: 'Bird by Bird', author: 'Anne Lamott', reason: 'A compassionate guide to taking challenges step by quiet step.' },
-      { title: 'Big Magic', author: 'Elizabeth Gilbert', reason: 'Encouraging, fear-dispelling guidance on living beyond anxious perfectionism.' },
-      { title: 'World of Wonders', author: 'Aimee Nezhukumatathil', reason: 'Vibrant, calming nature essays full of color, awe, and soothing curiosity.' },
-      { title: 'Wintering', author: 'Katherine May', reason: 'A gentle permission slip to rest, recharge, and embrace quiet fallow periods.' },
-      { title: 'How to Do Nothing', author: 'Jenny Odell', reason: 'A thoughtful, grounded perspective on reclaiming attention and finding peace.' },
-      { title: 'The Book of Delights', author: 'Ross Gay', reason: 'Joyful, observational essays celebrating small moments of gratitude.' },
-      { title: 'Peace Is Every Step', author: 'Thich Nhat Hanh', reason: 'Simple mindfulness practices that transform daily life into calm breathing room.' },
-    ];
-  }
-
-  if (lower.includes('motivat') || lower.includes('inspire') || lower.includes('ambiti') || lower.includes('focus')) {
-    return [
-      { title: 'Atomic Habits', author: 'James Clear', reason: 'A practical, immensely motivating blueprint for transforming your daily habits.' },
-      { title: 'Deep Work', author: 'Cal Newport', reason: 'An empowering guide on mastering focused success in a distracted world.' },
-      { title: "Can't Hurt Me", author: 'David Goggins', reason: 'Raw, gritty determination that pushes mental endurance to the next level.' },
-      { title: 'Shoe Dog', author: 'Phil Knight', reason: 'An honest, gripping memoir of grit, vision, and relentless entrepreneurial drive.' },
-      { title: 'Mindset', author: 'Carol S. Dweck', reason: 'The groundbreaking psychology of growth and unlocking your true potential.' },
-      { title: 'Grit', author: 'Angela Duckworth', reason: 'Compelling proof that passion and perseverance beat talent every time.' },
-      { title: 'The War of Art', author: 'Steven Pressfield', reason: 'A fierce, uncompromising kick to break through creative resistance.' },
-      { title: 'Essentialism', author: 'Greg McKeown', reason: 'The disciplined pursuit of less, doing only what truly matters.' },
-      { title: "Man's Search for Meaning", author: 'Viktor Frankl', reason: 'A profound testament to the resilience of the human spirit and finding purpose.' },
-      { title: 'Make Your Bed', author: 'William H. McRaven', reason: 'Simple, direct wisdom to take pride in small steps that change your world.' },
-      { title: 'Start with Why', author: 'Simon Sinek', reason: 'Inspiring frameworks for leaders and creators who want to inspire others.' },
-      { title: 'Drive', author: 'Daniel H. Pink', reason: 'Fascinating insights into what truly motivates us: autonomy, mastery, and purpose.' },
-    ];
-  }
-
-  if (lower.includes('romantic') || lower.includes('love') || lower.includes('swoon')) {
-    return [
-      { title: 'Pride and Prejudice', author: 'Jane Austen', reason: 'The gold standard of witty banter, emotional tension, and timeless romance.' },
-      { title: 'Book Lovers', author: 'Emily Henry', reason: 'A sharp, delightful romance for book nerds with irresistible chemistry.' },
-      { title: 'The Seven Husbands of Evelyn Hugo', author: 'Taylor Jenkins Reid', reason: 'An unforgettable, glamorous epic of hidden love and lifelong devotion.' },
-      { title: 'Beach Read', author: 'Emily Henry', reason: 'A touching, witty rivals-to-lovers story with genuine emotional depth.' },
-      { title: 'Red, White & Royal Blue', author: 'Casey McQuiston', reason: 'An exuberant, joyous modern romance packed with humor and big heart.' },
-      { title: 'Normal People', author: 'Sally Rooney', reason: 'A delicate, intoxicating story of mutual understanding between two young souls.' },
-      { title: 'People We Meet on Vacation', author: 'Emily Henry', reason: 'A cozy, charming friends-to-lovers story filled with warmth and travel.' },
-      { title: 'Outlander', author: 'Diana Gabaldon', reason: 'A sweeping, passionate historical fantasy romance full of high stakes.' },
-      { title: 'Evvie Drake Starts Over', author: 'Linda Holmes', reason: 'A warm, mature romantic comedy about grief, friendship, and second chances.' },
-      { title: "The Time Traveler's Wife", author: 'Audrey Niffenegger', reason: 'A breathtaking, bittersweet love story defying the constraints of time.' },
-      { title: 'Call Me by Your Name', author: 'André Aciman', reason: 'A lush, sensual, deeply poetic ode to first love in the Italian summer.' },
-      { title: 'The Song of Achilles', author: 'Madeline Miller', reason: 'A lyrical, breathtaking romance of epic proportions and devotion.' },
-    ];
-  }
-
-  if (lower.includes('angry') || lower.includes('rage') || lower.includes('mad')) {
-    return [
-      { title: 'Yellowface', author: 'R.F. Kuang', reason: 'A razor-sharp, satirical page-turner channeling fury at publishing and identity.' },
-      { title: 'Babel', author: 'R.F. Kuang', reason: 'A righteous, powerful academic fantasy dismantling colonial oppression.' },
-      { title: 'The Power', author: 'Naomi Alderman', reason: 'A visceral, electrifying feminist thriller exploring what happens when power shifts.' },
-      { title: 'Rage Becomes Her', author: 'Soraya Chemaly', reason: 'A validating, articulate manifesto on the power and purpose of women’s anger.' },
-      { title: 'Drive Your Plow Over the Bones of the Dead', author: 'Olga Tokarczuk', reason: 'A fierce, eccentric environmental murder mystery with volcanic moral bite.' },
-      { title: 'My Sister, the Serial Killer', author: 'Oyinkan Braithwaite', reason: 'A darkly comedic, razor-fast thriller with wicked bite.' },
-      { title: 'Carrie', author: 'Stephen King', reason: 'The iconic, cathartic tale of righteous vengeance pushed past the breaking point.' },
-      { title: 'The Girl with the Dragon Tattoo', author: 'Stieg Larsson', reason: 'A satisfying, relentless thriller where abusers face ruthless justice.' },
-      { title: 'Fahrenheit 451', author: 'Ray Bradbury', reason: 'A burning, defiant critique of censorship and anti-intellectual apathy.' },
-      { title: '1984', author: 'George Orwell', reason: 'The definitive anti-totalitarian rebellion against systemic lies.' },
-      { title: 'Fight Club', author: 'Chuck Palahniuk', reason: 'A biting, anarchic satire of consumer alienation and aggressive frustration.' },
-      { title: 'Native Son', author: 'Richard Wright', reason: 'An uncompromising, powerful indictment of systemic racial injustice.' },
-    ];
-  }
-
-  return [
-    { title: 'A Short History of Nearly Everything', author: 'Bill Bryson', reason: 'A delightful, witty, and wonder-filled journey through science and our universe.' },
-    { title: 'Sapiens', author: 'Yuval Noah Harari', reason: 'A mind-expanding, sweeping account of human history and our rise to dominance.' },
-    { title: 'Cosmos', author: 'Carl Sagan', reason: 'Lyrical, awe-inspiring, and optimistic reflections on our cosmic origins.' },
-    { title: 'What If?', author: 'Randall Munroe', reason: 'Hilarious, scientifically thorough answers to absurd hypothetical questions.' },
-    { title: 'The Order of Time', author: 'Carlo Rovelli', reason: 'Poetic, accessible modern physics that makes the nature of reality feel wondrous.' },
-    { title: 'Entangled Life', author: 'Merlin Sheldrake', reason: 'A fascinating, mind-bending exploration of fungi and their hidden networks.' },
-    { title: 'An Immense World', author: 'Ed Yong', reason: 'A dazzling safari into the secret animal senses that surround us.' },
-    { title: 'Astrophysics for People in a Hurry', author: 'Neil deGrasse Tyson', reason: 'Bite-sized, engaging cosmos facts delivered with wit and clarity.' },
-    { title: 'The Gene', author: 'Siddhartha Mukherjee', reason: 'A gripping, beautifully written scientific narrative of heredity and destiny.' },
-    { title: 'Freakonomics', author: 'Steven Levitt & Stephen Dubner', reason: 'A playful, eye-opening investigation into the hidden incentives of daily life.' },
-    { title: 'The Immortal Life of Henrietta Lacks', author: 'Rebecca Skloot', reason: 'A deeply human, moving science story of bioethics and discovery.' },
-    { title: 'Six Easy Pieces', author: 'Richard Feynman', reason: 'Brilliant, joyful explanations of fundamental physics by a master teacher.' },
-  ];
-}
-
 const text = { type: 'string' };
 /** JSON Schema for `{ [key]: [{ ...fields }] }`: the root of a structured answer must be an object. */
 const listSchema = (key: string, fields: Record<string, object>) => ({
@@ -440,15 +270,24 @@ const QUOTES_SCHEMA = listSchema('quotes', {
   mood: { type: 'string', enum: ['calm', 'reflective', 'energize', 'romantic', 'curious'] },
 });
 
+/** Sarvam is set up but didn't answer: a temporary failure, unlike having no books at all. */
+const picksUnavailable = () =>
+  new HttpError(503, 'Recommendations are unavailable right now. Please try again in a minute.', 'picks_unavailable');
+
+/** True when nothing can supply a book: no Sarvam key and an empty catalogue. */
+export function hasNoBooksYet(): boolean {
+  return !isSarvamConfigured() && CATALOG_BOOKS.length === 0;
+}
+
+/** Sarvam's picks for a mood; none without a key. Throws when Sarvam is set up but fails. */
 async function get12MoodBooks(
   mood: string,
   avoid: string[] = [],
   shownBookIds: string[] = [],
   filters: DiscoverFilters = DEFAULT_FILTERS
 ): Promise<BookPick[]> {
-  if (!isSarvamAvailable()) {
-    return getDeterministic12Books(mood, avoid);
-  }
+  if (!isSarvamConfigured()) return [];
+  if (!isSarvamAvailable()) throw picksUnavailable();
 
   const prompt = `You are an expert literary curator.
 Reader's requested mood: "${mood}"
@@ -473,7 +312,7 @@ Return ONLY compact JSON: {"books": [{"title": "...", "author": "...", "reason":
     if (picks.length >= 6) return picks.slice(0, 12);
   }
 
-  return getDeterministic12Books(mood, avoid);
+  throw picksUnavailable();
 }
 
 async function verifyBookWithGoogleBooks(
@@ -630,72 +469,10 @@ interface LiteraryQuote {
   mood: string;
 }
 
-const DEFAULT_LITERARY_QUOTES: LiteraryQuote[] = [
-  {
-    quote: 'The sun is new each day.',
-    author: 'Heraclitus',
-    book: 'Fragments',
-    mood: 'energize',
-  },
-  {
-    quote: 'Quiet minds cannot be perplexed or frightened, but go on in fortune or misfortune.',
-    author: 'Robert Louis Stevenson',
-    book: 'Essays',
-    mood: 'calm',
-  },
-  {
-    quote: 'There is no charm equal to tenderness of heart.',
-    author: 'Jane Austen',
-    book: 'Emma',
-    mood: 'romantic',
-  },
-  {
-    quote: 'I took a deep breath and listened to the old brag of my heart.',
-    author: 'Sylvia Plath',
-    book: 'The Bell Jar',
-    mood: 'reflective',
-  },
-  {
-    quote: 'I would always rather be happy than dignified.',
-    author: 'Charlotte Brontë',
-    book: 'Jane Eyre',
-    mood: 'curious',
-  },
-  {
-    quote: 'You do not have to be good. You only have to let the soft animal of your body love what it loves.',
-    author: 'Mary Oliver',
-    book: 'Wild Geese',
-    mood: 'calm',
-  },
-  {
-    quote: 'Tomorrow is fresh, with no mistakes in it yet.',
-    author: 'L.M. Montgomery',
-    book: 'Anne of Green Gables',
-    mood: 'energize',
-  },
-  {
-    quote: 'I am no bird; and no net ensnares me; I am a free human being.',
-    author: 'Charlotte Brontë',
-    book: 'Jane Eyre',
-    mood: 'energize',
-  },
-  {
-    quote: 'Whatever our souls are made of, his and mine are the same.',
-    author: 'Emily Brontë',
-    book: 'Wuthering Heights',
-    mood: 'romantic',
-  },
-  {
-    quote: 'The soul should always stand ajar, ready to welcome the ecstatic experience.',
-    author: 'Emily Dickinson',
-    book: 'Poems',
-    mood: 'reflective',
-  },
-];
-
+/** Quotes for the carousel, or none (the carousel then stays hidden) when Sarvam can't answer. */
 export async function getQuotes(mood: string, timeOfDay: string): Promise<LiteraryQuote[]> {
   if (!isSarvamAvailable()) {
-    return DEFAULT_LITERARY_QUOTES;
+    return [];
   }
 
   const timeInstruction =
@@ -733,7 +510,7 @@ Return ONLY compact JSON with 10 items: {"quotes": [{"quote": "...", "author": "
       .filter((q) => q.quote && q.author);
     if (cleanQuotes.length >= 5) return cleanQuotes;
   }
-  return DEFAULT_LITERARY_QUOTES;
+  return [];
 }
 
 export interface PipelinePayload {
@@ -741,6 +518,8 @@ export interface PipelinePayload {
   needsClarification: boolean;
   recommendations: any[];
   candidateCount: number;
+  /** True when there is nothing to recommend from yet, as opposed to nothing matching. */
+  noBooksYet: boolean;
   cached?: boolean;
 }
 
@@ -763,6 +542,7 @@ export async function getPipelineRecommendations(
     needsClarification: false,
     recommendations,
     candidateCount: recommendations.length,
+    noBooksYet: hasNoBooksYet(),
   };
 
   if (recommendations.length > 0) {

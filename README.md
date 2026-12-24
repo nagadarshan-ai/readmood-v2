@@ -6,6 +6,9 @@
 >
 > V2 uses its own Firebase project, separate from the original's.
 >
+> **Book data:** the original lists and catalogue were removed on 25 December 2026, and a new dataset is being built.
+> Until it is added (`src/api/catalog.ts`) or a Sarvam key is set, searches show "No books yet".
+>
 > **New in V2:** Sarvam 105B picks the books and quotes. The original app uses Gemini. See [SETUP_V2.md](SETUP_V2.md).
 
 # Mood-Based Book Finder: How It Works
@@ -19,9 +22,8 @@ flowchart TD
     A["Reader enters a mood + filters"] --> B{"Same search in the last 30 minutes?"}
     B -- Yes --> Z["Show cached results instantly"]
     B -- No --> C["Server asks Sarvam 105B for 12 books"]
-    C -- Sarvam unavailable or overloaded --> C2["Use ready-made mood lists"]
+    C -- No key, unavailable or overloaded --> J
     C --> D["Verify each book on Google Books"]
-    C2 --> D
     D -- Not found --> D2["Try Open Library"]
     D2 -- Still not found --> D3["Show with generated cover, no links"]
     D --> E["Clean the list"]
@@ -32,8 +34,9 @@ flowchart TD
     F -- No --> H["Check result count"]
     G --> H
     H -- "3 or more books" --> I["Show 10-12 book cards"]
-    H -- "Fewer than 3, error, or over 25 seconds" --> J["Fill from built-in list of 15 books"]
-    J --> I
+    H -- "Fewer than 3, error, or over 25 seconds" --> J{"Any books in the app's own catalogue?"}
+    J -- Yes --> I
+    J -- "No (empty for now)" --> K["Say there are no books yet, or offer a retry"]
 ```
 
 ## What the reader does
@@ -53,7 +56,7 @@ If someone searched the same mood with the same filters in the last 30 minutes, 
 
 The request goes to the server, and the server asks Sarvam 105B: "Name 12 real, well-known books for this mood, with one line on why each fits.
 
-If Sarvam isn't available or is overloaded, the server uses ready-made lists written for common moods (happy, sad, and so on).
+Without a Sarvam key, or when Sarvam is overloaded, there are no AI picks and the app goes straight to its own catalogue (step 6).
 
 ### Step 3: Check that the books are real
 
@@ -71,11 +74,11 @@ If the reader has used Mood Memory before ("this kind of book made me feel bette
 
 ### Step 6: Show the results
 
-If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from a small built-in list of 15 hand-picked books.
+If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.
 
 ## In one line
 
-Mood → AI suggests 12 books → Google Books / Open Library check them → filter → personalize → show. If anything breaks, the app falls back to a backup list.
+Mood → AI suggests 12 books → Google Books / Open Library check them → filter → personalize → show. If anything breaks, the app falls back to its own catalogue, once it has books.
 
 ## Development and deployment
 
@@ -98,7 +101,7 @@ Set these for **Production and Preview**. `GET /api/health` reports each one as 
 |---|---|---|
 | `FIREBASE_SERVICE_ACCOUNT` | **yes** | The complete service-account key file as one value: either the **raw JSON exactly as downloaded** (starts with `{`, multi-line is fine) or **that JSON base64-encoded** (no line breaks). Not separate variables. `private_key` may contain real newlines or `\n` escapes. Get it from Firebase Console → Project settings → Service accounts → *Generate new private key* (project `readmood-v2`). Without it, every signed-in gift route returns `500 server_misconfigured`, and Mood Memory personalisation is off. |
 | `FIRESTORE_DATABASE_ID` | yes | `(default)`. V2 uses the project's default database; the original app used a named one. |
-| `SARVAM_API_KEY` | recommended | Create it at [indus.sarvam.ai](https://indus.sarvam.ai/key-management). Sarvam 105B picks the books for a mood (Discover and gift suggestions) and writes the quote carousel. Without it, the server falls back to fixed per-mood book lists and built-in quotes. |
+| `SARVAM_API_KEY` | recommended | Create it at [indus.sarvam.ai](https://indus.sarvam.ai/key-management). Sarvam 105B picks the books for a mood (Discover and gift suggestions) and writes the quote carousel. Without it, books come only from the app's own catalogue (empty for now) and the quote carousel is hidden. |
 | `GOOGLE_BOOKS_API_KEY` | recommended | Covers, summaries and links when the server verifies picked books. Without it, calls use Google's anonymous per-IP quota, which shared Vercel IPs run out of, and verification falls back to Open Library (fewer covers, no prices). |
 | `RATE_LIMIT_SALT` | recommended | Random secret used to hash IPs in rate-limit records. |
 | `ANALYTICS_HMAC_SECRET` | **yes** (all environments) | 32+ random characters (`openssl rand -base64 48`). Turns a uid into the anonymous id stored with usage events. **Never change it once set** (every reader would look new). Without it, `/api/events` answers `503 analytics_unconfigured`, nothing is recorded and `/admin` stays empty. `/api/health` → `analyticsConfigured`. |

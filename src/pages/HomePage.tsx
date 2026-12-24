@@ -71,7 +71,7 @@ function saveSessionDiscover(data: DiscoverSessionState | null) {
   else writeCache('discoverSession', data, { session: true });
 }
 
-type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
+type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'no-books' | 'error';
 
 // Filters follow the reader (users/{uid}/settings/discover); see discoverSettings.ts.
 const loadSavedFilters = loadDiscoverFilters;
@@ -198,7 +198,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       } else if (!isNextBatch) {
         setRecommendations([]);
         saveSessionDiscover(null);
-        setStatus('empty');
+        const failed = res?.fallbackReason === 'error' || res?.fallbackReason === 'timeout';
+        setStatus(res?.noBooksYet ? 'no-books' : failed ? 'error' : 'empty');
       }
     } catch (err) {
       console.error('Discover failed to load recommendations:', err);
@@ -308,6 +309,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       ? `Showing ${visibleRecommendations.length} ${visibleRecommendations.length === 1 ? 'book' : 'books'} for “${lastQuery}”${isOfflinePicks ? ' (offline picks)' : ''}.`
       : status === 'empty'
       ? `No books matched “${lastQuery}”${filtersActive ? ' with these filters' : ''}.`
+      : status === 'no-books'
+      ? 'There are no books in ReadMood yet.'
       : 'Recommendations could not be loaded.';
 
   const chipSuggestions = (
@@ -601,6 +604,14 @@ export const HomePage: React.FC<HomePageProps> = ({
             >
               Retry
             </Button>
+          </div>
+        ) : status === 'no-books' ? (
+          <div className="p-6 sm:p-8 rounded-[12px] border border-dashed border-[var(--color-line)] bg-[var(--color-card)]/50 text-center space-y-4">
+            <BookOpen className="w-6 h-6 mx-auto text-[var(--color-muted)]" strokeWidth={1.5} aria-hidden="true" />
+            <p className="font-serif text-lg font-semibold text-[var(--color-ink)]">No books yet</p>
+            <p className="text-sm text-[var(--color-muted)] max-w-md mx-auto">
+              We’re building a new collection of books for ReadMood. Please check back soon.
+            </p>
           </div>
         ) : status === 'empty' ? (
           <div className="p-6 sm:p-8 rounded-[12px] border border-dashed border-[var(--color-line)] bg-[var(--color-card)]/50 text-center space-y-4">

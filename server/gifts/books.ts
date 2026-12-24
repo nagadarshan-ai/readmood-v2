@@ -1,7 +1,7 @@
 /**
  * Gift books: trusted snapshots, verification and "for someone else" suggestions.
  *
- * Only real books are ever offered: the hand-curated catalogue, or volumes
+ * Only real books are ever offered: the app's own catalogue, or volumes
  * verified against Google Books / Open Library. The pipeline's unverified
  * placeholders (ids starting "rec_") are dropped.
  *

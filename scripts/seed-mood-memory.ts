@@ -19,8 +19,7 @@
  *   2 sessions with a before-mood but no after-mood (skipped) — ignored by insights
  */
 import 'dotenv/config';
-import { CATALOG_BOOKS } from '../src/api/catalog.ts';
-import { snapshotBookAttrs } from '../shared/moodMemory/attributes.ts';
+import { BookLike, snapshotBookAttrs } from '../shared/moodMemory/attributes.ts';
 import { Helped, MoodId } from '../shared/moodMemory/moods.ts';
 
 const args = process.argv.slice(2);
@@ -44,35 +43,48 @@ if (flag('emulator')) {
 
 const { getAdminFirestore } = await import('../server/firebaseAdmin.ts');
 
-type Plan = [bookId: string, before: MoodId, after: MoodId | null, helped: Helped | null];
+/** Stand-ins for real books: Mood Memory reads only these attributes. */
+const BOOKS = {
+  'seed-kannada-novella': { language: 'Kannada', fiction: true, pages: 112, categories: ['Nature'] },
+  'seed-kannada-novel': { language: 'Kannada', fiction: true, pages: 172, categories: ['Philosophy'] },
+  'seed-long-history': { language: 'English', fiction: false, pages: 650, categories: ['History'] },
+  'seed-satire': { language: 'Hindi', fiction: true, pages: 350, categories: ['Satire'] },
+  'seed-rural-tragedy': { language: 'Hindi', fiction: true, pages: 368, categories: ['Social Realism'] },
+  'seed-tamil-novel': { language: 'Tamil', fiction: true, pages: 192, categories: ['Literary Fiction'] },
+  'seed-essays': { language: 'English', fiction: false, pages: 432, categories: ['Essays'] },
+  'seed-poetry': { language: 'English', fiction: false, pages: 128, categories: ['Poetry'] },
+  'seed-myth-retelling': { language: 'English', fiction: true, pages: 360, categories: ['Mythology'] },
+} satisfies Record<string, BookLike>;
+
+type Plan = [bookId: keyof typeof BOOKS, before: MoodId, after: MoodId | null, helped: Helped | null];
 
 const PLAN: Plan[] = [
   // stressed × short Kannada fiction → clearly better
-  ['book-7', 'stressed', 'calm', 1],
-  ['book-13', 'stressed', 'content', 1],
-  ['book-7', 'stressed', 'calm', 1],
-  ['book-13', 'stressed', 'calm', 1],
-  ['book-7', 'stressed', 'content', 1],
+  ['seed-kannada-novella', 'stressed', 'calm', 1],
+  ['seed-kannada-novel', 'stressed', 'content', 1],
+  ['seed-kannada-novella', 'stressed', 'calm', 1],
+  ['seed-kannada-novel', 'stressed', 'calm', 1],
+  ['seed-kannada-novella', 'stressed', 'content', 1],
   // stressed × long history → not much change
-  ['book-10', 'stressed', 'stressed', 0],
-  ['book-10', 'stressed', 'tired', 0],
-  ['book-10', 'stressed', 'stressed', -1],
-  // sad × humour (Raag Darbari, satire) → lifts
-  ['book-2', 'sad', 'content', 1],
-  ['book-2', 'sad', 'calm', 1],
-  ['book-2', 'sad', 'content', 1],
+  ['seed-long-history', 'stressed', 'stressed', 0],
+  ['seed-long-history', 'stressed', 'tired', 0],
+  ['seed-long-history', 'stressed', 'stressed', -1],
+  // sad × humour (satire) → lifts
+  ['seed-satire', 'sad', 'content', 1],
+  ['seed-satire', 'sad', 'calm', 1],
+  ['seed-satire', 'sad', 'content', 1],
   // sad × rural tragedy → stays low
-  ['book-3', 'sad', 'sad', 0],
-  ['book-3', 'sad', 'tired', -1],
-  ['book-3', 'sad', 'sad', 0],
+  ['seed-rural-tragedy', 'sad', 'sad', 0],
+  ['seed-rural-tragedy', 'sad', 'tired', -1],
+  ['seed-rural-tragedy', 'sad', 'sad', 0],
   // tired: under the threshold on purpose
-  ['book-14', 'tired', 'calm', 1],
-  ['book-14', 'tired', 'content', 1],
-  ['book-15', 'tired', 'tired', 0],
-  ['book-15', 'tired', 'bored', -1],
+  ['seed-tamil-novel', 'tired', 'calm', 1],
+  ['seed-tamil-novel', 'tired', 'content', 1],
+  ['seed-essays', 'tired', 'tired', 0],
+  ['seed-essays', 'tired', 'bored', -1],
   // before-mood only (after prompt skipped)
-  ['book-11', 'calm', null, null],
-  ['book-8', 'bored', null, null],
+  ['seed-poetry', 'calm', null, null],
+  ['seed-myth-retelling', 'bored', null, null],
 ];
 
 const db = await getAdminFirestore();
@@ -94,8 +106,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const batch = db.batch();
 
 PLAN.forEach(([bookId, before, after, helped], i) => {
-  const book = CATALOG_BOOKS.find((b) => b.id === bookId);
-  if (!book) throw new Error(`Unknown mock book ${bookId}`);
   // Spread over the last ~28 days, newest last, some days with two sessions.
   const at = new Date(now - (28 - Math.floor(i * 1.4)) * DAY + (i % 2) * 3 * 60 * 60 * 1000);
   const id = `seed-mm-${String(i + 1).padStart(2, '0')}`;
@@ -108,7 +118,7 @@ PLAN.forEach(([bookId, before, after, helped], i) => {
     createdAt: at.toISOString(),
     moodBefore: before,
     moodSource: i % 3 === 0 ? 'discover' : 'manual',
-    attrs: snapshotBookAttrs(book),
+    attrs: snapshotBookAttrs(BOOKS[bookId]),
   };
   if (after) session.moodAfter = after;
   if (helped !== null) session.helped = helped;

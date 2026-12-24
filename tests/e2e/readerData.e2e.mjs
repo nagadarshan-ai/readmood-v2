@@ -145,8 +145,8 @@ try {
   await signIn(b, 'same@example.com');
 
   const book = await api(a, `
-    const { CATALOG_BOOKS } = await import('/src/api/catalog.ts');
-    const book = CATALOG_BOOKS[0];
+    const { TEST_BOOKS } = await import('/tests/fixtures/books.ts');
+    const book = TEST_BOOKS[0];
     await m.api.addToShelf(book, 'currently_reading');
     await m.api.recordReadingSession({ bookId: book.id, date: '2026-11-17', pagesRead: 12, durationMinutes: 25, book });
     await m.api.saveReadingPlan({ year: '2026', booksGoal: 33 });
@@ -192,8 +192,8 @@ try {
   // ------------------------------------------------------------------ 3. offline (same browser A)
   await ctxA.setOffline(true);
   const offlineBook = await api(a, `
-    const { CATALOG_BOOKS } = await import('/src/api/catalog.ts');
-    const book = CATALOG_BOOKS[1];
+    const { TEST_BOOKS } = await import('/tests/fixtures/books.ts');
+    const book = TEST_BOOKS[1];
     await m.api.addToShelf(book, 'want_to_read');
     return { id: book.id, title: book.title };
   `);
@@ -214,8 +214,8 @@ try {
   await signIn(c, 'alice@example.com');
   const aliceUid = await uidOf(c);
   const aliceBook = await api(c, `
-    const { CATALOG_BOOKS } = await import('/src/api/catalog.ts');
-    const book = CATALOG_BOOKS[2];
+    const { TEST_BOOKS } = await import('/tests/fixtures/books.ts');
+    const book = TEST_BOOKS[2];
     await m.api.addToShelf(book, 'finished');
     m.feedback.saveMoodFeedback(book.id, book.title, 'calm', false);
     await m.api.addCustomBook({ title: 'Alice Private Diary', authors: ['Alice'], pages: 99, language: 'English', categories: ['Memoir'], fiction: false });
