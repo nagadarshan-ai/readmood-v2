@@ -9,6 +9,7 @@
  * week, the north star, streaks, and every percentage, "change" included) is
  * small-group-suppressed HERE, on the server, so a hidden number never leaves the API.
  */
+import { LANGUAGE_NAMES } from '../languages.ts';
 import { addDays, Cell, dayRange, exact, isoWeek, LIFTS, minGroupSize, NO_DATA, SEARCH_LANGUAGES, SEARCH_MOODS, SIGNUP_SOURCES, suppress } from './events.ts';
 import type { DailyStats } from './rollup.ts';
 import { MOODS } from '../moodMemory/moods.ts';
@@ -91,7 +92,10 @@ const MOOD_LABELS: Record<string, string> = {
   ...Object.fromEntries(MOODS.map((m) => [m.id, m.label])),
   other: 'Other / not mapped',
 };
-const LANGUAGE_LABELS: Record<string, string> = { any: 'Any language', English: 'English', Hindi: 'Hindi', Kannada: 'Kannada', Tamil: 'Tamil' };
+const LANGUAGE_LABELS: Record<string, string> = {
+  any: 'Any language',
+  ...Object.fromEntries(LANGUAGE_NAMES.map((name) => [name, name])),
+};
 const SOURCE_LABELS: Record<string, string> = { gift: 'Gift', invite: 'Invite', direct: 'Direct', other: 'Other' };
 const LIFT_LABELS: Record<string, string> = { better: 'Better', same: 'Same', worse: 'Worse' };
 

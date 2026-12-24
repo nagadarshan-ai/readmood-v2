@@ -141,7 +141,7 @@ export async function suggestGiftBooks(input: SuggestInput): Promise<SuggestResu
   const add = (book: AnyBook | null | undefined) => {
     if (!book || !isVerifiedBook(book)) return;
     if (signals.comfort && darkForComfort(book)) return;
-    const titleKey = String(book.title).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const titleKey = String(book.title).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
     if (seen.has(book.id) || seen.has(titleKey)) return;
     seen.add(book.id);
     seen.add(titleKey);
@@ -152,7 +152,7 @@ export async function suggestGiftBooks(input: SuggestInput): Promise<SuggestResu
 
   try {
     const live = await Promise.race([
-      getPipelineRecommendations(giftPipelineRequest(input.situation, signals), avoid, [], filters),
+      getPipelineRecommendations(giftPipelineRequest(input.situation, signals), avoid, [], filters, { localReasons: false }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), PIPELINE_TIMEOUT_MS)),
     ]);
     for (const rec of live?.recommendations ?? []) add(rec?.book);

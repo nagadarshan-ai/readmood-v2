@@ -8,6 +8,7 @@
  * (eventSchemas.ts), so anything else is rejected rather than stored.
  * This file has no zod so the reader bundle can use its helpers cheaply.
  */
+import { LANGUAGE_NAMES, LanguageName } from '../languages.ts';
 import { MOOD_IDS } from '../moodMemory/moods.ts';
 import { utcDay } from '../format.ts';
 
@@ -43,8 +44,8 @@ export type SignupSource = (typeof SIGNUP_SOURCES)[number];
 export const SEARCH_MOODS = [...MOOD_IDS, 'other'] as const;
 export type SearchMood = (typeof SEARCH_MOODS)[number];
 
-export const SEARCH_LANGUAGES = ['any', 'English', 'Hindi', 'Kannada', 'Tamil'] as const;
-export type SearchLanguage = (typeof SEARCH_LANGUAGES)[number];
+export type SearchLanguage = 'any' | LanguageName;
+export const SEARCH_LANGUAGES: readonly SearchLanguage[] = ['any', ...LANGUAGE_NAMES];
 
 export const MINUTE_BUCKETS = ['0', '1-15', '16-30', '31-60', '60+'] as const;
 export const PAGE_BUCKETS = ['0', '1-10', '11-30', '31-60', '60+'] as const;

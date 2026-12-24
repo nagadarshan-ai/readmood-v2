@@ -4,6 +4,7 @@
  * Sarvam is reported as such rather than hidden. `fetch` is stubbed, for Sarvam and the catalogues: no network.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LanguageName } from '../shared/languages.ts';
 import { TEST_BOOKS } from '../tests/fixtures/books.ts';
 
 /** Stands in for Sarvam's chat endpoint: gets the request body, returns a response. */
@@ -124,20 +125,22 @@ describe('getPipelineRecommendations', () => {
     expect(urls.every((u) => !u.includes('key='))).toBe(true);
   });
 
-  it('every book API failing: shows Sarvam\'s picks as typographic book cards instead of nothing', async () => {
+  it('every book API failing: says so instead of showing books nobody checked', async () => {
     sarvamPicks();
     fetchMock.mockRejectedValue(new Error('network down'));
     const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
-    const out = await getPipelineRecommendations('I need a good laugh');
+    await expect(getPipelineRecommendations('I need a good laugh')).rejects.toMatchObject({ status: 503, code: 'catalogue_unavailable' });
+  });
 
-    expect(out.success).toBe(true);
-    expect(out.recommendations.length).toBeGreaterThanOrEqual(6);
-    for (const r of out.recommendations) {
-      expect(r.book.id).toMatch(/^rec_/);
-      expect(r.book.title).toBeTruthy();
-      expect(r.book.coverBgColor).toBeTruthy();
-    }
+  it('leaves out an invented title, even when a catalogue answers with some other book', async () => {
+    sarvamPicks();
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes('googleapis.com') ? json(googleBooksFor('intitle:Something%20Else')) : json({ docs: [] })
+    );
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    expect((await getPipelineRecommendations('I need a good laugh')).recommendations).toEqual([]);
   });
 
   it('Google Books down but Open Library up: uses Open Library', async () => {
@@ -208,6 +211,100 @@ describe('getPipelineRecommendations', () => {
 
     const out = await getPipelineRecommendations('I need a good laugh');
     expect(out.recommendations.every((r) => !/summary of/i.test(r.book.title))).toBe(true);
+  });
+});
+
+describe('Indian languages', () => {
+  const filters = (language: LanguageName) => ({ language, length: 'any', kind: 'any' }) as const;
+  const doc = (id: number, title: string, author: string, language: string, extra = {}) => ({ key: `/works/OL${id}W`, title, author_name: [author], language: [language], subject: ['Fiction'], ...extra });
+  /** Sarvam's two answers: its own picks, and its choice from the shelf. */
+  const sarvamAnswers = (picks: object[], shelf: object[]) =>
+    sarvam.mockImplementation(async (body) =>
+      body.input !== undefined ? json({ translated_text: translate(body) }) : answer(JSON.stringify({ books: body.response_format.json_schema.name === 'shelf_picks' ? shelf : picks }))
+    );
+  let translate: (body: any) => string;
+  const sent = (name: string) => sarvam.mock.calls.map((c) => c[0]).find((b) => b.response_format?.json_schema.name === name);
+  const translations = () => sarvam.mock.calls.map((c) => c[0]).filter((b) => b.input !== undefined);
+  const openLibrary = (byPick: object[], shelf: object[]) =>
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes('googleapis.com') ? json({}) : json({ docs: url.includes('readinglog') ? shelf : byPick })
+    );
+  beforeEach(() => {
+    translate = (b) => b.input;
+  });
+
+  it('Kannada: checks Latin-letter catalogue entries, adds shelf books once, and gives reasons in Kannada', async () => {
+    const karvalo = doc(1, 'Kārvālō', 'Ke. Pi. Pūrṇacandra Tējasvi', 'kan');
+    sarvamAnswers(
+      [
+        { title: 'ಕರ್ವಾಲೊ', titleLatin: 'Karvalo', author: 'ಪೂರ್ಣಚಂದ್ರ ತೇಜಸ್ವಿ', authorLatin: 'K. P. Poornachandra Tejaswi', reason: 'ಶಾಂತವಾದ ಕಥೆ.' },
+        { title: 'ಇಲ್ಲದ ಪುಸ್ತಕ', titleLatin: 'Illada Pustaka', author: 'ಯಾರೋ', authorLatin: 'Yaro', reason: 'ಕಲ್ಪನೆ.' },
+      ],
+      [{ number: 1, reason: 'ಮತ್ತೆ.' }, { number: 2, reason: 'ಒಳ್ಳೆಯದು.' }, { number: 99, reason: 'ಇಲ್ಲ.' }]
+    );
+    openLibrary([karvalo], [karvalo, doc(2, 'Parva', 'Es. El. Bhairappa', 'kan')]);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('something calm', [], [], filters('Kannada'));
+
+    expect(recommendations.map((r) => [r.book.id, r.book.language, r.reason, r.reasonLang])).toEqual([
+      ['ol_OL1W', 'Kannada', 'ಶಾಂತವಾದ ಕಥೆ.', 'kn'],
+      ['ol_OL2W', 'Kannada', 'ಒಳ್ಳೆಯದು.', 'kn'],
+    ]);
+    expect(sent('book_picks').messages[0].content).toContain('sentence in Kannada');
+    expect(translations()).toEqual([]);
+  });
+
+  it('Maithili: translates the mood to English for 105B and the reasons back', async () => {
+    sarvamAnswers([], [{ number: 1, reason: 'A gentle family story.' }]);
+    translate = (b) => (b.target_language_code === 'en-IN' ? 'I want peace' : 'मैथिली कारण');
+    openLibrary([], [doc(3, 'Kanyadan', 'Harimohan Jha', 'mai')]);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('हमरा शांति चाही', [], [], filters('Maithili'));
+
+    expect(recommendations).toMatchObject([{ book: { title: 'Kanyadan', language: 'Maithili' }, reason: 'मैथिली कारण', reasonLang: 'mai' }]);
+    expect(sent('shelf_picks').messages[0].content).toContain('I want peace');
+    expect(translations().map((b) => [b.source_language_code, b.target_language_code])).toEqual([['mai-IN', 'en-IN'], ['en-IN', 'mai-IN']]);
+  });
+
+  it('keeps English reasons when the translation loses a line, and never translates for gifts', async () => {
+    sarvamAnswers([], [{ number: 1, reason: 'One.' }, { number: 2, reason: 'Two.' }]);
+    translate = () => 'only one line';
+    openLibrary([], [doc(4, 'First Book', 'A. Writer', 'sat'), doc(5, 'Another Story', 'B. Poet', 'sat')]);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const kept = await getPipelineRecommendations('calm', [], [], filters('Santali'));
+    expect(kept.recommendations.map((r) => [r.reason, r.reasonLang])).toEqual([['One.', undefined], ['Two.', undefined]]);
+    const before = translations().length;
+    await getPipelineRecommendations('calm', [], [], filters('Santali'), { localReasons: false });
+    expect(translations()).toHaveLength(before);
+  });
+
+  it('a language with no listed books gives an empty answer, not an error or a guess', async () => {
+    sarvamAnswers([{ title: 'बर', titleLatin: 'Bor', author: 'कोई', authorLatin: 'Koi', reason: 'x' }], []);
+    openLibrary([], []);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    expect(await getPipelineRecommendations('calm', [], [], filters('Bodo'))).toMatchObject({ recommendations: [], noBooksYet: false });
+  });
+
+  it('a Hindi request without the filter gets Hindi books, labelled Hindi, with Hindi reasons', async () => {
+    sarvamAnswers([{ title: 'गोदान', titleLatin: 'Godaan', author: 'प्रेमचंद', authorLatin: 'Premchand', reason: 'सुकून देती है।' }], []);
+    openLibrary([doc(8, 'Godāna', 'Premacanda', 'hin')], []);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const out = await getPipelineRecommendations('मुझे सुकून देने वाली किताब चाहिए');
+    expect(out).toMatchObject({ language: 'Hindi', recommendations: [{ book: { language: 'Hindi' }, reasonLang: 'hi' }] });
+  });
+
+  it('shows the edition in the language asked for', async () => {
+    sarvamAnswers([], [{ number: 1, reason: 'r' }]);
+    openLibrary([], [doc(6, 'The Guide', 'R. K. Narayan', 'eng', { language: ['eng', 'tam'], editions: { docs: [{ title: 'வழிகாட்டி', language: ['tam'], cover_i: 7 }] } })]);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const [rec] = (await getPipelineRecommendations('calm', [], [], filters('Tamil'))).recommendations;
+    expect(rec.book).toMatchObject({ title: 'வழிகாட்டி', language: 'Tamil', availableLanguages: ['English', 'Tamil'], coverUrl: expect.stringContaining('/7-M.jpg') });
   });
 });
 

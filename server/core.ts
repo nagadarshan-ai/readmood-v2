@@ -6,7 +6,9 @@ import { normalizeSynopsis, toOverview } from '../shared/text.ts';
 import { buildToneReason } from '../shared/moodProfile.ts';
 import { fetchWithTimeout } from './net.ts';
 import { HttpError } from './http.ts';
-import { askSarvam, isSarvamAvailable, isSarvamConfigured } from './sarvam.ts';
+import { askSarvam, CHAT_TIMEOUT_MS, isSarvamAvailable, isSarvamConfigured, translateWithSarvam } from './sarvam.ts';
+import { isSameBook } from './bookMatch.ts';
+import { getLanguage, Language, languageAskedFor, languageFromCode, LanguageName } from '../shared/languages.ts';
 import { CATALOG_BOOKS } from '../src/api/catalog.ts';
 import {
   DEFAULT_FILTERS,
@@ -80,22 +82,6 @@ function generatePlatformPrices(title: string, author: string, googleBooksLink?:
   ];
 }
 
-const LANGUAGE_BY_CODE: Record<string, string> = {
-  en: 'English',
-  eng: 'English',
-  hi: 'Hindi',
-  hin: 'Hindi',
-  kn: 'Kannada',
-  kan: 'Kannada',
-  ta: 'Tamil',
-  tam: 'Tamil',
-};
-
-function languageFromCode(code?: string | string[]): string {
-  const first = Array.isArray(code) ? code[0] : code;
-  return LANGUAGE_BY_CODE[(first || 'en').toLowerCase()] || 'English';
-}
-
 const NONFICTION_HINTS = /\b(nonfiction|non-fiction|biography|autobiography|memoir|history|science|self-help|psychology|philosophy|business|essays?|travel|religion|health|true crime|politics|economics|education)\b/i;
 
 function looksLikeFiction(categories: string[], title: string): boolean {
@@ -144,8 +130,8 @@ export function normalizeGoogleBooksVolume(item: any): any | null {
     id: `gb_${item.id}`,
     title,
     authors,
-    language: languageFromCode(info.language),
-    availableLanguages: [languageFromCode(info.language)],
+    language: languageFromCode(info.language || 'en'),
+    availableLanguages: [languageFromCode(info.language || 'en')],
     categories,
     fiction: looksLikeFiction(categories, title),
     pages: typeof info.pageCount === 'number' && info.pageCount > 0 ? info.pageCount : 280,
@@ -167,18 +153,24 @@ export function normalizeGoogleBooksVolume(item: any): any | null {
   };
 }
 
-// Normalize Open Library search item
-function normalizeOpenLibraryDoc(doc: any): any | null {
+/**
+ * Normalize an Open Library search item. With `language`, the entry is shown as
+ * its edition in that language (title and cover), when Open Library sent one.
+ */
+function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
   if (!doc || !doc.title) return null;
-  const title = (doc.title || '').trim();
+  const edition = language ? editionIn(doc, language) : undefined;
+  const title = String(edition?.title || doc.title).trim();
+  const languages = [...new Set((Array.isArray(doc.language) ? doc.language : ['eng']).map((code: unknown) => languageFromCode(String(code))))];
   const authors: string[] = Array.isArray(doc.author_name) && doc.author_name.length > 0
     ? doc.author_name
     : ['Unknown Author'];
 
   // Cover from cover_i
   let coverUrl: string | undefined = undefined;
-  if (doc.cover_i) {
-    coverUrl = `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`;
+  const coverId = edition?.cover_i || doc.cover_i;
+  if (coverId) {
+    coverUrl = `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`;
   }
 
   // Summary / Description
@@ -214,10 +206,8 @@ function normalizeOpenLibraryDoc(doc: any): any | null {
     id: `ol_${keyId}`,
     title,
     authors,
-    language: languageFromCode(doc.language),
-    availableLanguages: Array.isArray(doc.language)
-      ? [...new Set(doc.language.map((code: string) => LANGUAGE_BY_CODE[code]).filter(Boolean))]
-      : [languageFromCode(doc.language)],
+    language: language && languages.includes(language.name) ? language.name : languages[0],
+    availableLanguages: languages,
     categories,
     fiction: looksLikeFiction(categories, title),
     pages: doc.number_of_pages_median || doc.number_of_pages || 300,
@@ -240,13 +230,17 @@ function normalizeOpenLibraryDoc(doc: any): any | null {
 }
 
 // ----------------------------------------------------
-// 12-BOOK MOOD PICKER & GOOGLE BOOKS VERIFICATION
-// Sarvam 105B picks 12 real books for the mood, Google Books verifies them
+// MOOD PICKER & CATALOGUE CHECK
+// Sarvam 105B picks books for the mood. Only books found in Google Books or
+// Open Library are shown, because the model can invent titles.
 // ----------------------------------------------------
 interface BookPick {
   title: string;
   author: string;
   reason: string;
+  /** Latin-letter spellings, for Indian-language books: many catalogues list only those. */
+  titleLatin?: string;
+  authorLatin?: string;
 }
 
 const text = { type: 'string' };
@@ -263,6 +257,8 @@ const listSchema = (key: string, fields: Record<string, object>) => ({
   additionalProperties: false,
 });
 const BOOKS_SCHEMA = listSchema('books', { title: text, author: text, reason: text });
+const INDIAN_BOOKS_SCHEMA = listSchema('books', { title: text, titleLatin: text, author: text, authorLatin: text, reason: text });
+const SHELF_SCHEMA = listSchema('books', { number: { type: 'integer' }, reason: text });
 const QUOTES_SCHEMA = listSchema('quotes', {
   quote: text,
   author: text,
@@ -274,20 +270,38 @@ const QUOTES_SCHEMA = listSchema('quotes', {
 const picksUnavailable = () =>
   new HttpError(503, 'Recommendations are unavailable right now. Please try again in a minute.', 'picks_unavailable');
 
+/** Sarvam answered, but no pick could be checked because the book catalogues didn't respond. */
+const catalogueUnavailable = () =>
+  new HttpError(503, 'We couldn’t check any books right now. Please try again in a minute.', 'catalogue_unavailable');
+
 /** True when nothing can supply a book: no Sarvam key and an empty catalogue. */
 export function hasNoBooksYet(): boolean {
   return !isSarvamConfigured() && CATALOG_BOOKS.length === 0;
 }
 
-/** Sarvam's picks for a mood; none without a key. Throws when Sarvam is set up but fails. */
-async function get12MoodBooks(
-  mood: string,
-  avoid: string[] = [],
-  shownBookIds: string[] = [],
-  filters: DiscoverFilters = DEFAULT_FILTERS
-): Promise<BookPick[]> {
-  if (!isSarvamConfigured()) return [];
-  if (!isSarvamAvailable()) throw picksUnavailable();
+/** What one search needs to know while its books are picked and checked. */
+interface Search {
+  mood: string;
+  avoid: string[];
+  shownBookIds: string[];
+  filters: DiscoverFilters;
+  /** The Indian language asked for, by the filter or in the request; undefined for any other search. */
+  language?: Language;
+  /** Language 105B writes the reasons in. */
+  reasonsIn: string;
+  /** Epoch ms by which the answer has to be ready. */
+  deadline: number;
+}
+
+/** Sarvam's picks for a mood. Throws when Sarvam fails. */
+async function askForPicks({ mood, avoid, shownBookIds, filters, language, reasonsIn, deadline }: Search): Promise<BookPick[]> {
+  const wanted = language
+    ? `Pick up to 12 real, published books that match this exact mood and emotional intent and can be read in ${language.name}.
+Prefer books first written in ${language.name}; well-known translations into ${language.name} are fine too.
+Only name books you are certain exist. If you know fewer than 12, give fewer. Never invent a title.
+For each book give: "title", the ${language.name} edition's title in its own script; "titleLatin", that title in Latin letters; "author", in the same script as the title; "authorLatin", the author in Latin letters; "reason".`
+    : `Pick 12 real, published, widely acclaimed books that match this exact mood and emotional intent.
+Give the exact book title, the author's name, and the reason.`;
 
   const prompt = `You are an expert literary curator.
 Reader's requested mood: "${mood}"
@@ -295,167 +309,317 @@ Excluded topics or genres: ${avoid.join(', ') || 'none'}
 Previously shown book titles to avoid repeating: ${shownBookIds.slice(-20).join(', ') || 'none'}
 Hard requirements for every book: ${describeFiltersForPrompt(filters) || 'none'}
 
-Pick 12 real, published, widely acclaimed books that match this exact mood and emotional intent.
-For each book, write one concise sentence explaining how it fits this specific mood.
-Give the exact book title, the author's name, and that sentence as the reason.
-Return ONLY compact JSON: {"books": [{"title": "...", "author": "...", "reason": "..."}]}`;
+${wanted}
+The reason is one concise sentence in ${reasonsIn} explaining how the book fits this specific mood.
+Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin": "...", "author": "...", "authorLatin": "..."' : '"author": "..."'}, "reason": "..."}]}`;
 
-  const books = (await askSarvam(prompt, { name: 'book_picks', schema: BOOKS_SCHEMA }))?.books;
+  const books = (
+    await askSarvam(prompt, {
+      name: 'book_picks',
+      schema: language ? INDIAN_BOOKS_SCHEMA : BOOKS_SCHEMA,
+      timeoutMs: chatTimeout(deadline),
+    })
+  )?.books;
   if (Array.isArray(books)) {
     const picks = books
       .map((item: any) => ({
         title: String(item?.title || '').trim(),
         author: String(item?.author || '').trim(),
         reason: String(item?.reason || buildToneReason(undefined, mood)).trim(),
+        titleLatin: String(item?.titleLatin || '').trim() || undefined,
+        authorLatin: String(item?.authorLatin || '').trim() || undefined,
       }))
       .filter((pick) => pick.title && pick.author);
-    if (picks.length >= 6) return picks.slice(0, 12);
+    // A small literature can honestly give a short list.
+    if (picks.length >= (language ? 0 : 6)) return picks.slice(0, 12);
   }
-
   throw picksUnavailable();
 }
 
-async function verifyBookWithGoogleBooks(
-  title: string,
-  author: string,
-  reason: string
-): Promise<any | null> {
-  const encTitle = encodeURIComponent(title.trim());
-  const encAuthor = encodeURIComponent(author.trim());
-  const gbUrl = googleBooksUrl(`volumes?q=intitle:${encTitle}+inauthor:${encAuthor}&printType=books&maxResults=1`);
+/** Time kept for the book catalogues after Sarvam has answered. */
+const CHECK_MS = 9_000;
+const GOOGLE_TIMEOUT_MS = 4_000;
+/** Open Library often takes 3-7 seconds to list books by language. */
+const OPEN_LIBRARY_TIMEOUT_MS = 8_000;
+const chatTimeout = (deadline: number, keepMs = CHECK_MS) =>
+  Math.min(CHAT_TIMEOUT_MS, Math.max(1_000, deadline - Date.now() - keepMs));
 
-  try {
-    const res = await fetchWithTimeout(gbUrl, 4000);
-    if (!res.ok) return null;
-    const data = await res.json();
-    let rawItem = Array.isArray(data.items) && data.items.length > 0 ? data.items[0] : null;
+/** JSON from a book catalogue. Throws when it doesn't answer, unlike an answer with no books in it. */
+async function catalogueJson(url: string, timeoutMs: number, deadline: number): Promise<any> {
+  const get = () => {
+    const ms = Math.min(timeoutMs, deadline - Date.now());
+    if (ms <= 0) throw new Error('Out of time');
+    return fetchWithTimeout(url, ms);
+  };
+  // Open Library drops a connection now and then: try once more, but not after a timeout.
+  const res = await get().catch((err) => {
+    if (err?.name === 'AbortError') throw err;
+    return get();
+  });
+  if (!res.ok) throw new Error(`Catalogue answered ${res.status}`);
+  return res.json();
+}
 
-    if (!rawItem) {
-      // Try by title only
-      const resFallback = await fetch(
-        googleBooksUrl(`volumes?q=intitle:${encTitle}&printType=books&maxResults=1`)
-      );
-      if (resFallback.ok) {
-        const dataFallback = await resFallback.json();
-        if (Array.isArray(dataFallback.items) && dataFallback.items.length > 0) {
-          rawItem = dataFallback.items[0];
-        }
-      }
+const openLibraryDocs = async (params: string, deadline: number): Promise<any[]> => {
+  const docs = (await catalogueJson(`https://openlibrary.org/search.json?${params}`, OPEN_LIBRARY_TIMEOUT_MS, deadline))?.docs;
+  return Array.isArray(docs) ? docs : [];
+};
+
+const NOT_THE_BOOK = ['summary', 'study guide', 'workbook', 'sparknotes', 'cliffsnotes', 'analysis of', 'box set'];
+
+const asNamedBook = (pick: BookPick) => ({
+  titles: [pick.title, pick.titleLatin].filter((t): t is string => Boolean(t)),
+  authors: [pick.author, pick.authorLatin].filter((a): a is string => Boolean(a)),
+});
+
+async function findInGoogleBooks(pick: BookPick, { filters, language, deadline }: Search): Promise<any | null> {
+  const enc = (s: string) => encodeURIComponent(s.trim());
+  // Google knows only the two-letter codes; for other languages matchesFilters() decides.
+  const restrict = language?.code.length === 2 ? `&langRestrict=${language.code}` : '';
+  const queries = language
+    ? [`${enc(pick.title)}+${enc(pick.author)}`, ...(pick.titleLatin ? [`${enc(pick.titleLatin)}+${enc(pick.authorLatin || pick.author)}`] : [])]
+    : [`intitle:${enc(pick.title)}+inauthor:${enc(pick.author)}`];
+  const answers = await Promise.all(
+    queries.map((q) => catalogueJson(googleBooksUrl(`volumes?q=${q}&printType=books&maxResults=5${restrict}`), GOOGLE_TIMEOUT_MS, deadline))
+  );
+  for (const item of answers.flatMap((a) => (Array.isArray(a?.items) ? a.items : []))) {
+    const book = normalizeGoogleBooksVolume(item);
+    if (!book || !isSameBook(asNamedBook(pick), { titles: [book.title], authors: book.authors })) continue;
+    if (NOT_THE_BOOK.some((t) => book.title.toLowerCase().includes(t))) continue;
+    if (book.rating && book.rating < 3.5) continue;
+    if (matchesFilters(book, filters)) return book;
+  }
+  return null;
+}
+
+const OPEN_LIBRARY_FIELDS =
+  'key,title,author_name,cover_i,ratings_average,ratings_count,first_sentence,subject,first_publish_year,language,number_of_pages_median';
+const EDITION_FIELDS = 'editions,editions.key,editions.title,editions.language,editions.cover_i';
+
+/** The edition Open Library matched, if it really is in `language`. */
+function editionIn(doc: any, language: Language): any | undefined {
+  return doc?.editions?.docs?.find(
+    (e: any) => Array.isArray(e?.language) && e.language.some((code: unknown) => languageFromCode(String(code)) === language.name)
+  );
+}
+
+const inOpenLibrary = (language: Language) => `language:${language.sourceCodes[0]}`;
+
+/** The pick among Open Library's results, preferring an entry with a cover. */
+function matchDoc(pick: BookPick, docs: any[], filters: DiscoverFilters, language?: Language): any | null {
+  const books = docs
+    .filter((doc) => {
+      const titles = [doc?.title, language && editionIn(doc, language)?.title].filter((t): t is string => typeof t === 'string');
+      const authors = Array.isArray(doc?.author_name) ? doc.author_name.map(String) : [];
+      return isSameBook(asNamedBook(pick), { titles, authors });
+    })
+    .map((doc) => normalizeOpenLibraryDoc(doc, language))
+    .filter((book) => book && matchesFilters(book, filters));
+  return books.find((book) => book.coverUrl) ?? books[0] ?? null;
+}
+
+async function findInOpenLibrary(pick: BookPick, { filters, deadline }: Search): Promise<any | null> {
+  const params = `title=${encodeURIComponent(pick.title)}&author=${encodeURIComponent(pick.author)}&limit=5&fields=${OPEN_LIBRARY_FIELDS}`;
+  return matchDoc(pick, await openLibraryDocs(params, deadline), filters);
+}
+
+/** An everyday Latin spelling as libraries write it, without accents: "Mookajjiya" → "Mukajjiya". */
+const libraryLatin = (title: string) =>
+  title.toLowerCase().replace(/oo/g, 'u').replace(/ee/g, 'i').replace(/aa/g, 'a').replace(/zh/g, 'l').replace(/w/g, 'v');
+
+/** Everything Open Library lists in a language under any of the picks' titles: one request for all of them. */
+async function docsForPicks(picks: BookPick[], language: Language, deadline: number): Promise<any[]> {
+  const titles = picks
+    .flatMap((pick) => asNamedBook(pick).titles.flatMap((t) => [...new Set([t, libraryLatin(t)])]))
+    .map((t) => t.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim())
+    .filter(Boolean);
+  if (titles.length === 0) return [];
+  const query = `${inOpenLibrary(language)} AND (${titles.map((t) => `title:(${t})`).join(' OR ')})`;
+  return openLibraryDocs(`q=${encodeURIComponent(query)}&limit=100&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`, deadline);
+}
+
+const recommendation = (book: any, matchLabel: string, reason: string) => ({
+  book,
+  matchLabel,
+  reason,
+  whyItFits: [reason],
+  twoLineOverview: toOverview(book.summary),
+});
+
+/** The first catalogue that has the pick, or null when neither does. Throws when that couldn't be settled. */
+async function firstMatch(...lookups: (() => Promise<any | null>)[]): Promise<any | null> {
+  let failure: unknown;
+  for (const lookup of lookups) {
+    try {
+      const rec = await lookup();
+      if (rec) return rec;
+    } catch (err) {
+      failure = err;
     }
-
-    if (!rawItem) return null;
-    const vol = normalizeGoogleBooksVolume(rawItem);
-    if (!vol) return null;
-
-    // Filter out study guides / summaries
-    const badTerms = ['summary', 'study guide', 'workbook', 'sparknotes', 'cliffsnotes', 'analysis of', 'box set'];
-    const titleLower = vol.title.toLowerCase();
-    if (badTerms.some((t) => titleLower.includes(t))) return null;
-    if (vol.rating && vol.rating < 3.5) return null;
-
-    return {
-      book: vol,
-      matchLabel: 'Strong match',
-      reason,
-      whyItFits: [reason],
-      twoLineOverview: toOverview(vol.summary),
-    };
-  } catch {
-    return null;
   }
+  if (failure) throw failure;
+  return null;
 }
 
-async function verifyBookWithOpenLibrary(
-  title: string,
-  author: string,
-  reason: string
-): Promise<any | null> {
-  const encTitle = encodeURIComponent(title.trim());
-  const encAuthor = encodeURIComponent(author.trim());
-  const olUrl = `https://openlibrary.org/search.json?title=${encTitle}&author=${encAuthor}&limit=1&fields=key,title,author_name,cover_i,ratings_average,ratings_count,first_sentence,subject,first_publish_year,language,number_of_pages_median`;
-  try {
-    const res = await fetchWithTimeout(olUrl, 4000);
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data.docs) || data.docs.length === 0) return null;
-    const doc = normalizeOpenLibraryDoc(data.docs[0]);
-    if (!doc) return null;
-    return {
-      book: doc,
-      matchLabel: 'Good match',
-      reason,
-      whyItFits: [reason],
-      twoLineOverview: toOverview(doc.summary),
-    };
-  } catch {
-    return null;
-  }
+/** Sarvam's own picks that a catalogue confirms. */
+async function checkedPicks(search: Search): Promise<any[]> {
+  const picks = await askForPicks(search);
+  const { language, filters, deadline } = search;
+  const listed = language && docsForPicks(picks, language, deadline);
+  listed?.catch(() => {}); // each pick reports it below
+  const checks = await Promise.allSettled(
+    picks.map((pick) => {
+      const inGoogle = async () => {
+        const book = await findInGoogleBooks(pick, search);
+        return book && recommendation(book, 'Strong match', pick.reason);
+      };
+      const inOpenLibraryToo = async () => {
+        const book = listed ? matchDoc(pick, await listed, filters, language) : await findInOpenLibrary(pick, search);
+        return book && recommendation(book, 'Good match', pick.reason);
+      };
+      // Open Library has far more Indian-language books and answers for all the picks at once.
+      return language ? firstMatch(inOpenLibraryToo, inGoogle) : firstMatch(inGoogle, inOpenLibraryToo);
+    })
+  );
+  const found = checks.flatMap((c) => (c.status === 'fulfilled' && c.value ? [c.value] : []));
+  if (found.length === 0 && checks.some((c) => c.status === 'rejected')) throw catalogueUnavailable();
+  return found;
 }
+
+const SHELF_TTL_MS = 6 * 60 * 60_000;
+const shelfCache = new Map<string, { books: any[]; timestamp: number }>();
+
+const LITERATURE = 'subject:(fiction OR stories OR novel OR poetry OR drama OR literature)';
+const SHELF_SIZE = 60;
+/** A language with fewer literature entries than this gets its other books too. */
+const SMALL_SHELF = 20;
+
+/**
+ * Books Open Library lists in a language, most-read first, with those first
+ * written in it (so listed in only a language or two) ahead of world classics.
+ */
+async function languageShelf(language: Language, deadline: number): Promise<any[]> {
+  const cached = shelfCache.get(language.name);
+  if (cached && Date.now() - cached.timestamp < SHELF_TTL_MS) return cached.books;
+  const list = (query: string) =>
+    openLibraryDocs(`q=${encodeURIComponent(query)}&sort=readinglog&limit=100&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`, deadline);
+  let docs = await list(`${inOpenLibrary(language)} AND ${LITERATURE}`);
+  if (docs.length < SMALL_SHELF) docs = [...docs, ...(await list(inOpenLibrary(language)))];
+
+  const byKey = new Map(docs.filter((d) => Array.isArray(d?.author_name) && /^\/works\/OL\d+W$/.test(d?.key)).map((d) => [d.key, d]));
+  const isLocal = (d: any) => Array.isArray(d.language) && d.language.length <= 2;
+  const all = [...byKey.values()];
+  const books = [...all.filter(isLocal), ...all.filter((d) => !isLocal(d))]
+    .slice(0, SHELF_SIZE)
+    .map((d) => normalizeOpenLibraryDoc(d, language));
+  shelfCache.set(language.name, { books, timestamp: Date.now() });
+  return books;
+}
+
+/**
+ * The other way round, for languages whose books Sarvam knows less well: it
+ * chooses for the mood from books a catalogue really lists in that language.
+ */
+async function picksFromShelf(search: Search, language: Language): Promise<any[]> {
+  const shelf = (await languageShelf(language, search.deadline)).filter(
+    (book) => matchesFilters(book, search.filters) && !search.shownBookIds.includes(book.id)
+  );
+  if (shelf.length === 0) return [];
+
+  const prompt = `You are an expert literary curator.
+Reader's requested mood: "${search.mood}"
+Excluded topics or genres: ${search.avoid.join(', ') || 'none'}
+
+These are real books available in ${language.name}:
+${shelf.map((b, i) => `${i + 1}. ${b.title} by ${b.authors.slice(0, 2).join(', ')} (${b.categories.join(', ')})`).join('\n')}
+
+Choose up to 8 that suit this mood. Leave out any book you can't judge from what you know or what is listed; choosing few or none is fine.
+For each, give its number and one concise sentence in ${search.reasonsIn} explaining how it fits this mood.
+Return ONLY compact JSON: {"books": [{"number": 1, "reason": "..."}]}`;
+
+  const chosen = (await askSarvam(prompt, { name: 'shelf_picks', schema: SHELF_SCHEMA, timeoutMs: chatTimeout(search.deadline, 2_000) }))?.books;
+  if (!Array.isArray(chosen)) throw picksUnavailable();
+  return chosen.slice(0, 8).flatMap((c: any) => {
+    const book = shelf[Number(c?.number) - 1];
+    const reason = String(c?.reason || '').trim();
+    return book && reason ? [recommendation(book, 'Good match', reason)] : [];
+  });
+}
+
+/** Translates English reasons in one request. They stay in English if that fails or time is short. */
+async function translateReasons(recs: any[], language: Language, deadline: number): Promise<any[] | null> {
+  const timeLeft = deadline - Date.now();
+  if (recs.length === 0 || timeLeft < 1_500) return null;
+  const lines = recs.map((r) => r.reason.replace(/\s+/g, ' ')).join('\n');
+  const translated = (await translateWithSarvam(lines, 'en-IN', language.sarvamCode, Math.min(4_000, timeLeft)))
+    ?.split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (translated?.length !== recs.length) return null;
+  return recs.map((r, i) => ({ ...r, reason: translated[i], whyItFits: [translated[i]] }));
+}
+
+/** The Indian language to find books in: the filter's, or with no filter the one the request asks for. */
+function searchLanguage(userRequest: string, filters: DiscoverFilters): LanguageName | undefined {
+  if (filters.language === 'any') return languageAskedFor(userRequest);
+  return filters.language === 'English' ? undefined : filters.language;
+}
+
+/** Under the 25 s the browser waits (src/api/pipeline.ts). */
+const ANSWER_MS = 23_500;
 
 export async function pickAndVerify12Books(
-  mood: string,
+  userRequest: string,
   avoid: string[] = [],
   shownBookIds: string[] = [],
-  filters: DiscoverFilters = DEFAULT_FILTERS
+  filters: DiscoverFilters = DEFAULT_FILTERS,
+  { localReasons = true }: PickOptions = {}
 ): Promise<any[]> {
-  const picks = await get12MoodBooks(mood, avoid, shownBookIds, filters);
+  if (!isSarvamConfigured()) return [];
+  if (!isSarvamAvailable()) throw picksUnavailable();
 
-  const verifiedPromises = picks.map(async (pick) => {
-    let result = await verifyBookWithGoogleBooks(pick.title, pick.author, pick.reason);
-    if (!result) {
-      result = await verifyBookWithOpenLibrary(pick.title, pick.author, pick.reason);
-    }
-    if (!result) {
-      // Build volume with elegant typography cover
-      const palette = getPalette(pick.title + pick.author);
-      const bookObj = {
-        id: `rec_${encodeURIComponent(pick.title.toLowerCase().replace(/[^a-z0-9]/g, ''))}`,
-        title: pick.title,
-        authors: [pick.author],
-        language: 'English',
-        categories: ['Literature & Fiction'],
-        fiction: true,
-        pages: 280,
-        isbn: '',
-        summary: normalizeSynopsis(`${pick.title} by ${pick.author}. ${pick.reason}`),
-        themes: ['Literature'],
-        prices: generatePlatformPrices(pick.title, pick.author),
-        // Not verified against a catalogue, so there is no specific work to link to.
-        previewUrl: '',
-        infoLink: '',
-        mood: 'reflective',
-        coverBgColor: palette.bg,
-        coverTextColor: palette.text,
-        coverAccentColor: palette.accent,
-        source: 'google_books',
-      };
-      result = {
-        book: bookObj,
-        matchLabel: 'Strong match',
-        reason: pick.reason,
-        whyItFits: [pick.reason],
-        twoLineOverview: toOverview(pick.reason),
-      };
-    }
-    return result;
-  });
+  const deadline = Date.now() + ANSWER_MS;
+  const name = searchLanguage(userRequest, filters);
+  const language = name && getLanguage(name);
+  // Reasons follow the reader: the filter's language, or the one they wrote in.
+  const writesLocally = /(?!\p{Script=Latin})\p{L}/u.test(userRequest);
+  const reasonsLocal = Boolean(language) && localReasons && (filters.language !== 'any' || writesLocally);
 
-  const settled = await Promise.allSettled(verifiedPromises);
-  const results: any[] = [];
-  const seenIds = new Set<string>(shownBookIds);
-
-  for (const s of settled) {
-    if (s.status === 'fulfilled' && s.value && s.value.book) {
-      if (!matchesFilters(s.value.book, filters)) continue;
-      const bId = s.value.book.id;
-      if (!seenIds.has(bId)) {
-        seenIds.add(bId);
-        results.push(s.value);
-      }
-    }
+  // 105B doesn't read every language, so a mood typed in one of the others goes to it in English.
+  let mood = userRequest;
+  if (language && !language.chat && writesLocally) {
+    mood = (await translateWithSarvam(mood, language.sarvamCode, 'en-IN', 3_000)) ?? mood;
   }
+  const search: Search = {
+    mood,
+    avoid,
+    shownBookIds,
+    filters: language ? { ...filters, language: language.name } : filters,
+    language,
+    reasonsIn: reasonsLocal && language?.chat ? `${language.name}, in its own script` : 'English',
+    deadline,
+  };
 
-  return results.slice(0, 12);
+  // Either way of finding books can fail on its own; only both failing is an error.
+  const lists = await Promise.allSettled([checkedPicks(search), ...(language ? [picksFromShelf(search, language)] : [])]);
+  const found = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []));
+  const failure = lists.find((l) => l.status === 'rejected');
+  if (found.length === 0 && failure) throw failure.reason;
+
+  const results: any[] = [];
+  for (const rec of found) {
+    const repeat = results.some(
+      ({ book }) =>
+        book.id === rec.book.id ||
+        isSameBook({ titles: [book.title], authors: book.authors }, { titles: [rec.book.title], authors: rec.book.authors })
+    );
+    if (!repeat && !shownBookIds.includes(rec.book.id)) results.push(rec);
+  }
+  const recs = results.slice(0, 12);
+
+  if (!language || !reasonsLocal) return recs;
+  const local = language.chat ? recs : await translateReasons(recs, language, deadline);
+  return local?.map((r) => ({ ...r, reasonLang: language.code })) ?? recs;
 }
 
 // ----------------------------------------------------
@@ -513,6 +677,11 @@ Return ONLY compact JSON with 10 items: {"quotes": [{"quote": "...", "author": "
   return [];
 }
 
+export interface PickOptions {
+  /** Write the reasons in the filter's language. Off for gifts, which don't show them. */
+  localReasons?: boolean;
+}
+
 export interface PipelinePayload {
   success: boolean;
   needsClarification: boolean;
@@ -520,29 +689,33 @@ export interface PipelinePayload {
   candidateCount: number;
   /** True when there is nothing to recommend from yet, as opposed to nothing matching. */
   noBooksYet: boolean;
+  /** The Indian language the books were limited to, if any. */
+  language?: LanguageName;
   cached?: boolean;
 }
 
-/** Sarvam 105B picks 12 real books for the mood; Google Books / Open Library verify them. */
+/** Sarvam 105B picks books for the mood; only those Google Books or Open Library lists are returned. */
 export async function getPipelineRecommendations(
   userRequest: string,
   avoid: string[] = [],
   shownBookIds: string[] = [],
-  filters: DiscoverFilters = DEFAULT_FILTERS
+  filters: DiscoverFilters = DEFAULT_FILTERS,
+  options: PickOptions = {}
 ): Promise<PipelinePayload> {
-  const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}`;
+  const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}`;
   const cached = pipelineCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return { ...cached.data, cached: true };
   }
 
-  const recommendations = await pickAndVerify12Books(userRequest, avoid, shownBookIds, filters);
+  const recommendations = await pickAndVerify12Books(userRequest, avoid, shownBookIds, filters, options);
   const payload: PipelinePayload = {
     success: true,
     needsClarification: false,
     recommendations,
     candidateCount: recommendations.length,
     noBooksYet: hasNoBooksYet(),
+    language: searchLanguage(userRequest, filters),
   };
 
   if (recommendations.length > 0) {

@@ -47,6 +47,9 @@ interface HomePageProps {
 
 const SOFT_MOOD_CHIPS = DISCOVER_CHIPS.map((c) => c.label);
 
+/** Fewer results than this in an Indian language get a note saying why. */
+const FEW_BOOKS = 5;
+
 const DEFAULT_MOOD = 'Happy and curious';
 
 interface DiscoverSessionState {
@@ -103,6 +106,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [lastQuery, setLastQuery] = useState<string>(
     initialQuery || savedSession?.lastQuery || ''
   );
+  /** Indian language the last search was limited to, by the filter or by what the reader typed. */
+  const [languageAsked, setLanguageAsked] = useState<string | undefined>();
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [filters, setFilters] = useState<DiscoverFilters>(loadSavedFilters);
 
@@ -164,6 +169,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       if (!isNextBatch) {
         setIsOfflinePicks(Boolean(res?.isFallback));
         setFallbackReason(res?.fallbackReason);
+        setLanguageAsked(res?.language);
       }
 
       if (recs.length > 0) {
@@ -296,6 +302,12 @@ export const HomePage: React.FC<HomePageProps> = ({
         ? 'Few live matches for these filters, so we added picks from our catalogue.'
         : 'Few live matches, so we added picks from our catalogue.'
       : 'Offline picks from our catalogue. Live recommendations are unavailable right now.';
+
+  // Say so when a language gives a short list, rather than padding it with books in another one.
+  const shortListNote =
+    languageAsked && !isOfflinePicks && recommendations.length < FEW_BOOKS
+      ? `We found only ${recommendations.length} ${languageAsked} ${recommendations.length === 1 ? 'book' : 'books'} for this mood. We show a book only when a real book catalogue lists it, and catalogues list fewer books in some languages.`
+      : null;
 
   const visibleRecommendations = recommendations.slice(0, visibleCount);
   const isLoading = status === 'loading';
@@ -620,7 +632,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               Nothing matched “{lastQuery}”
             </p>
             <p className="text-sm text-[var(--color-muted)] max-w-md mx-auto">
-              {filtersActive
+              {languageAsked
+                ? `We couldn’t find a ${languageAsked} book for this mood in a real book catalogue, so we’re not showing a guess. Try another mood or fewer filters.`
+                : filtersActive
                 ? 'Your filters may be too narrow. Clear them, or start from one of these moods:'
                 : 'Try describing the feeling a different way, or start from one of these moods:'}
             </p>
@@ -652,6 +666,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
+            {shortListNote && <p className="text-xs text-[var(--color-muted)] px-1">{shortListNote}</p>}
+
             {visibleRecommendations.map((rec) => (
               <BookCard
                 key={rec.book.id}
@@ -660,6 +676,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 twoLineOverview={rec.twoLineOverview}
                 whyItFits={rec.whyItFits}
                 reason={rec.reason}
+                reasonLang={rec.reasonLang}
                 moodMemoryNote={rec.moodMemoryNote}
                 onSelectBook={onSelectBook}
                 onAddToShelf={onAddToShelf}

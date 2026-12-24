@@ -1,11 +1,13 @@
 import type { MoodId, Helped, MoodSource } from '../../shared/moodMemory/moods.ts';
+import type { LanguageName } from '../../shared/languages.ts';
 import type { SessionAttrs } from '../../shared/moodMemory/attributes.ts';
 
 export type MoodType = 'calm' | 'motivated' | 'reflective' | 'funny' | 'emotional';
 
 export type MatchStrength = 'Strong match' | 'Good match' | 'Worth a look';
 
-export type BookLanguage = 'English' | 'Hindi' | 'Kannada' | 'Tamil';
+/** 'Other': a catalogue language ReadMood has no filter for. */
+export type BookLanguage = LanguageName | 'Other';
 
 export type BookFormat = 'Print' | 'eBook' | 'Audiobook';
 
@@ -66,6 +68,8 @@ export interface BookRecommendation {
   whyItFits: string[];
   twoLineOverview: string;
   reason?: string;
+  /** `lang` of `reason` when it isn't English. */
+  reasonLang?: string;
   /** Mood Memory line from the API, e.g. "Short Kannada fiction has helped you unwind before." */
   moodMemoryNote?: string;
 }

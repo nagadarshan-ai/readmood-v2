@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { track } from '../api/analytics';
 import { UserSession } from '../api/types';
+import { LANGUAGE_NAMES } from '../../shared/languages.ts';
 import { TermsPrivacyModal } from '../components/TermsPrivacyModal';
 
 interface SignUpPageProps {
@@ -17,10 +18,7 @@ interface SignUpPageProps {
   pendingQuery?: string;
 }
 
-const LANGUAGES = [
-  'English', 'Hindi', 'Kannada', 'Tamil', 'Telugu', 'Malayalam',
-  'Marathi', 'Bengali', 'Urdu', 'Sanskrit', 'Spanish', 'French', 'Arabic',
-];
+const LANGUAGES = [...LANGUAGE_NAMES, 'Spanish', 'French', 'Arabic'];
 
 const FICTION_OPTIONS = [
   { value: 'fiction', label: 'Fiction' },

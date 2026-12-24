@@ -83,7 +83,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
           ) : (
             <>
               <p className="font-serif text-lg text-[var(--color-ink)]">Privacy & Data Protection</p>
-              <p className="text-[var(--color-muted)]">Last updated: October 2026</p>
+              <p className="text-[var(--color-muted)]">Last updated: December 2026</p>
               <p>
                 We believe reading is a quiet, personal practice. ReadMood never sells your data,
                 tracks you across third-party websites, or displays advertising.
@@ -92,6 +92,13 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <strong>What We Store:</strong> Your authentication email, book shelves, logged
                 pages, and taste preferences. All records are isolated to your own secure database
                 space.
+              </p>
+              <p>
+                <strong>Who Helps Us Find Books:</strong> When you search, the mood you type, your
+                filters and any topics you avoid are sent to Sarvam AI, which picks the books and
+                translates. When you ask for gift ideas, what you write about your friend is sent
+                too, unless it suggests they are in crisis. The titles it picks are then looked up in
+                Google Books and Open Library. We don’t send them your name, email or account.
               </p>
               <p>
                 <strong>Deletion:</strong> When you delete your account, every shelf item, progress
