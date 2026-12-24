@@ -95,7 +95,7 @@ settings → General → *Web API key*. It is a public identifier, but if the ke
 ```
 npx firebase emulators:start --only firestore,auth --project demo-readmood-v2
 # second terminal (same env for every command):
-export FIREBASE_PROJECT_ID=demo-readmood-v2 FIRESTORE_DATABASE_ID=readmood-v2 \
+export FIREBASE_PROJECT_ID=demo-readmood-v2 FIRESTORE_DATABASE_ID='(default)' \
        FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199
 npm run seed:analytics                      # 30 days, 450 fake readers
 # create a verified user in the app (VITE_USE_FIREBASE_EMULATORS=true npm run dev), then:

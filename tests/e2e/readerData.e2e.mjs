@@ -23,7 +23,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 const PORT = 3918;
 const BASE = `http://localhost:${PORT}`;
 const PROJECT = 'demo-readmood-v2';
-const DB_ID = 'readmood-v2';
+const DB_ID = '(default)';
 const SHOTS = 'tests/e2e/screenshots/reader-data';
 mkdirSync(SHOTS, { recursive: true });
 

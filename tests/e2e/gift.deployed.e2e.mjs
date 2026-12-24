@@ -32,7 +32,7 @@ if (!/^https:\/\//.test(BASE)) throw new Error('Set E2E_BASE_URL to the deployme
 const keyFile = process.env.E2E_SERVICE_ACCOUNT_FILE;
 if (!keyFile) throw new Error('Set E2E_SERVICE_ACCOUNT_FILE to the service-account key (keep it outside the repo).');
 const sa = JSON.parse(readFileSync(keyFile, 'utf8'));
-const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'readmood-v2';
+const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || '(default)';
 const WEB_API_KEY = JSON.parse(readFileSync(new URL('../../firebase-applet-config.json', import.meta.url), 'utf8')).apiKey;
 const PROTECTION = process.env.VERCEL_OIDC_TOKEN ? { 'x-vercel-trusted-oidc-idp-token': process.env.VERCEL_OIDC_TOKEN } : {};
 const SHOTS = 'tests/e2e/screenshots/deployed';

@@ -8,7 +8,7 @@
  *                              (one line or many) or base64-encoded. Required in production:
  *                              without it, signed-in gift routes answer 500 server_misconfigured.
  *   FIREBASE_PROJECT_ID        optional; defaults to the service account's project_id.
- *   FIRESTORE_DATABASE_ID      the named Firestore database. Defaults to the app's database
+ *   FIRESTORE_DATABASE_ID      the Firestore database ID. Defaults to the app's database
  *                              so local dev works; set it explicitly in Vercel.
  */
 import type { App } from 'firebase-admin/app';
@@ -17,7 +17,7 @@ import { errorSummary } from '../shared/redact.ts';
 
 // Same values as firebase-applet-config.json (not imported: JSON imports are fragile in serverless ESM).
 const DEFAULT_PROJECT_ID = 'demo-readmood-v2';
-const DEFAULT_DATABASE_ID = 'readmood-v2';
+const DEFAULT_DATABASE_ID = '(default)';
 const APP_NAME = 'readmood-api';
 
 export interface ServiceAccount {
@@ -258,7 +258,7 @@ export async function checkAppCheckHeader(
   }
 }
 
-/** Admin Firestore for the app's named database, or null when there are no credentials. */
+/** Admin Firestore for the app's database, or null when there are no credentials. */
 export async function getAdminFirestore(): Promise<Firestore | null> {
   const { app, hasCredentials } = await getAdminApp();
   if (!hasCredentials) return null;

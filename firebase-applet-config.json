@@ -3,7 +3,7 @@
   "appId": "1:000000000000:web:0000000000000000000000",
   "apiKey": "replace-with-your-firebase-web-api-key",
   "authDomain": "demo-readmood-v2.firebaseapp.com",
-  "firestoreDatabaseId": "readmood-v2",
+  "firestoreDatabaseId": "(default)",
   "storageBucket": "demo-readmood-v2.firebasestorage.app",
   "messagingSenderId": "000000000000",
   "measurementId": "",

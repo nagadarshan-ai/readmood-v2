@@ -68,7 +68,7 @@ Limits without "(per instance)" are shared across serverless instances (Firestor
 - `firestore.rules`: deny by default; `users/{uid}/**` only for that reader (sessions, insights, settings and recent moods are also schema-checked); `giftsPrivate` and `notifications` are written only by the server; analytics, admin, gift internals and `rateLimits` are closed to every client, whatever claims the token carries.
 - `storage.rules`: browsers get nothing (no client uploads; only the server deletes `users/{uid}/` on account deletion).
 - Tests: `npm run test:rules` (85 tests, including `tests/rules/isolation.rules.test.ts`, which sweeps every path for cross-reader and signed-out access).
-- Deploy (Firestore rules go to the named database configured in `firebase.json`):
+- Deploy (Firestore rules go to the database configured in `firebase.json`):
 
 ```bash
 npx firebase login
