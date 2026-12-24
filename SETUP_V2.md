@@ -11,7 +11,7 @@ original ReadMood app. The project ID and web config are already in the code
 4. **Publish the security rules**: copy all of [`firestore.rules`](firestore.rules) into Firestore →
    Rules and press Publish (or run `npx firebase deploy --only firestore --project readmood-v2`). No indexes are needed.
 5. **Import this repo into Vercel** as a new project and set these variables, with values made for V2:
-   `FIREBASE_SERVICE_ACCOUNT`, `FIRESTORE_DATABASE_ID` = `(default)`, `GEMINI_API_KEY`,
+   `FIREBASE_SERVICE_ACCOUNT`, `FIRESTORE_DATABASE_ID` = `(default)`, `SARVAM_API_KEY`,
    `ANALYTICS_HMAC_SECRET`, `CRON_SECRET`, `RATE_LIMIT_SALT`, and optionally `GOOGLE_BOOKS_API_KEY`.
    `README.md` explains each one.
 6. **Add V2's Vercel address** in Firebase → Authentication → Settings → Authorized domains.
@@ -24,9 +24,10 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
 
 - **Firebase Spark plan**: 1 GiB stored, 50,000 reads and 20,000 writes a day.
 - **Vercel Hobby plan**: free within its monthly limits; the nightly job runs once a day, which Hobby allows.
-- **Gemini key**: create it in Google AI Studio in a project without billing. Google uses free-tier prompts to
-  improve its products, and those prompts include the mood text readers type. Without a key, or past the
-  limit, the app uses its built-in book lists.
+- **Sarvam key**: create it at https://indus.sarvam.ai/key-management. New accounts get ₹100 of free credits,
+  which don't expire. After that you buy credits. Each new mood search uses a little credit; repeated
+  searches are cached for 30 minutes. Without a key or credits, the app uses its built-in book lists.
+  The moods readers type are sent to Sarvam.
 - **Not needed**: Cloud Storage, a custom domain, and the offline book-data pipeline (Neon and a storage bucket).
 
 Never commit the service-account key file or put secret keys in this public repo.

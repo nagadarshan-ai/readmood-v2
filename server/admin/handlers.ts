@@ -22,7 +22,8 @@ import { buildDashboard, dashboardCsv, Period, PERIODS } from '../../shared/anal
 import type { DailyStats } from '../../shared/analytics/rollup.ts';
 import { apiRoute, HttpError, HttpHandler, queryParam, readJsonBody } from '../http.ts';
 import { adminSelfCheck, getAdminAuthClient, getAdminFirestore, isFirebaseAdminConfigured, isFirestoreDatabaseIdSet } from '../firebaseAdmin.ts';
-import { isGeminiConfigured, isGoogleBooksKeyConfigured } from '../core.ts';
+import { isGoogleBooksKeyConfigured } from '../core.ts';
+import { isSarvamConfigured } from '../sarvam.ts';
 import { isAnalyticsConfigured, isCronSecretSet, maskEmail, READER_ID_PATTERN } from '../analytics/ids.ts';
 import { listJobRuns, runRollup } from '../analytics/rollupJob.ts';
 import { errorSummary } from '../../shared/redact.ts';
@@ -139,7 +140,7 @@ export const healthHandler = apiRoute({
       minGroupSize: minGroupSize(),
       runs,
       env: {
-        GEMINI_API_KEY: isGeminiConfigured(),
+        SARVAM_API_KEY: isSarvamConfigured(),
         GOOGLE_BOOKS_API_KEY: isGoogleBooksKeyConfigured(),
         FIREBASE_SERVICE_ACCOUNT: isFirebaseAdminConfigured(),
         FIRESTORE_DATABASE_ID: isFirestoreDatabaseIdSet(),

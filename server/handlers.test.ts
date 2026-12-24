@@ -11,7 +11,6 @@ let sharedPayload: { success: boolean; needsClarification: boolean; recommendati
 vi.mock('./core.ts', () => ({
   getPipelineRecommendations: vi.fn(async () => sharedPayload),
   getQuotes: vi.fn(),
-  isGeminiConfigured: () => false,
   isGoogleBooksKeyConfigured: () => false,
 }));
 
@@ -138,7 +137,7 @@ describe('POST /api/recommendations/pipeline — input and limits', () => {
   it('a raw error never reaches the reader', async () => {
     const core = await import('./core.ts');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    (core.getPipelineRecommendations as any).mockRejectedValueOnce(new Error('GoogleGenAI: API key AIza-secret invalid'));
+    (core.getPipelineRecommendations as any).mockRejectedValueOnce(new Error('upstream: API key AIza-secret invalid'));
     const { status, json } = await call({ userRequest: 'calm' });
     expect(status).toBe(500);
     expect(JSON.stringify(json)).not.toContain('AIza');

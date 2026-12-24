@@ -4,7 +4,9 @@
 > (live at [readmode.vercel.app](https://readmode.vercel.app)), which was built before this repo existed.
 > New features will be added on top, in later commits.
 >
-> V2 uses its own Firebase project, separate from the original's. See [SETUP_V2.md](SETUP_V2.md).
+> V2 uses its own Firebase project, separate from the original's.
+>
+> **New in V2:** Sarvam 105B picks the books and quotes. The original app uses Gemini. See [SETUP_V2.md](SETUP_V2.md).
 
 # Mood-Based Book Finder: How It Works
 
@@ -16,8 +18,8 @@ A simple overview of what the reader does and what happens behind the scenes.
 flowchart TD
     A["Reader enters a mood + filters"] --> B{"Same search in the last 30 minutes?"}
     B -- Yes --> Z["Show cached results instantly"]
-    B -- No --> C["Server asks Gemini for 12 books"]
-    C -- Gemini unavailable or overloaded --> C2["Use ready-made mood lists"]
+    B -- No --> C["Server asks Sarvam 105B for 12 books"]
+    C -- Sarvam unavailable or overloaded --> C2["Use ready-made mood lists"]
     C --> D["Verify each book on Google Books"]
     C2 --> D
     D -- Not found --> D2["Try Open Library"]
@@ -49,9 +51,9 @@ If someone searched the same mood with the same filters in the last 30 minutes, 
 
 ### Step 2: Ask the AI for book ideas
 
-The request goes to the server, and the server asks Gemini: "Name 12 real, well-known books for this mood, with one line on why each fits.
+The request goes to the server, and the server asks Sarvam 105B: "Name 12 real, well-known books for this mood, with one line on why each fits.
 
-If Gemini isn't available or is overloaded, the server uses ready-made lists written for common moods (happy, sad, and so on).
+If Sarvam isn't available or is overloaded, the server uses ready-made lists written for common moods (happy, sad, and so on).
 
 ### Step 3: Check that the books are real
 
@@ -96,7 +98,7 @@ Set these for **Production and Preview**. `GET /api/health` reports each one as 
 |---|---|---|
 | `FIREBASE_SERVICE_ACCOUNT` | **yes** | The complete service-account key file as one value: either the **raw JSON exactly as downloaded** (starts with `{`, multi-line is fine) or **that JSON base64-encoded** (no line breaks). Not separate variables. `private_key` may contain real newlines or `\n` escapes. Get it from Firebase Console → Project settings → Service accounts → *Generate new private key* (project `readmood-v2`). Without it, every signed-in gift route returns `500 server_misconfigured`, and Mood Memory personalisation is off. |
 | `FIRESTORE_DATABASE_ID` | yes | `(default)`. V2 uses the project's default database; the original app used a named one. |
-| `GEMINI_API_KEY` | recommended | Gemini picks the books for a mood (Discover and gift suggestions) and writes the quote carousel. Without it, the server falls back to fixed per-mood book lists and built-in quotes. |
+| `SARVAM_API_KEY` | recommended | Create it at [indus.sarvam.ai](https://indus.sarvam.ai/key-management). Sarvam 105B picks the books for a mood (Discover and gift suggestions) and writes the quote carousel. Without it, the server falls back to fixed per-mood book lists and built-in quotes. |
 | `GOOGLE_BOOKS_API_KEY` | recommended | Covers, summaries and links when the server verifies picked books. Without it, calls use Google's anonymous per-IP quota, which shared Vercel IPs run out of, and verification falls back to Open Library (fewer covers, no prices). |
 | `RATE_LIMIT_SALT` | recommended | Random secret used to hash IPs in rate-limit records. |
 | `ANALYTICS_HMAC_SECRET` | **yes** (all environments) | 32+ random characters (`openssl rand -base64 48`). Turns a uid into the anonymous id stored with usage events. **Never change it once set** (every reader would look new). Without it, `/api/events` answers `503 analytics_unconfigured`, nothing is recorded and `/admin` stays empty. `/api/health` → `analyticsConfigured`. |

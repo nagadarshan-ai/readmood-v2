@@ -1,6 +1,6 @@
 /**
  * Text helpers shared by the client (src/) and the API (server/, api/).
- * Synopses come from Google Books, Open Library, Gemini and the local catalogue,
+ * Synopses come from Google Books, Open Library, Sarvam and the local catalogue,
  * so everything is normalised here at ingestion time.
  */
 

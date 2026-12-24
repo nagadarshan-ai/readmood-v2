@@ -61,7 +61,7 @@ export const QuoteCarousel: React.FC<QuoteCarouselProps> = ({ recentMood, onSele
         // localStorage unavailable, continue to fetch
       }
 
-      // 2. Fetch fresh quotes from Gemini
+      // 2. Fetch fresh quotes from the server
       try {
         const timeOfDay = getTimeOfDay();
         const res = await postJson('/api/quotes', { mood: recentMood || '', timeOfDay });

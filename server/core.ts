@@ -2,10 +2,10 @@
  * Recommendation + quote logic shared by the Vercel serverless functions in /api
  * and the local Express dev server (server.ts). No Express or Vite imports here.
  */
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { normalizeSynopsis, toOverview } from '../shared/text.ts';
 import { buildToneReason } from '../shared/moodProfile.ts';
 import { fetchWithTimeout } from './net.ts';
+import { askSarvam, isSarvamAvailable } from './sarvam.ts';
 import {
   DEFAULT_FILTERS,
   DiscoverFilters,
@@ -14,25 +14,9 @@ import {
   matchesFilters,
 } from '../shared/filters.ts';
 
-// Circuit breaker to avoid hammering Gemini when free-tier rate limit (429 quota) is reached
-let geminiRateLimitedUntil = 0;
-
-function isGeminiRateLimited(): boolean {
-  return Date.now() < geminiRateLimitedUntil;
-}
-
-function setGeminiRateLimitBackoff(seconds: number = 45) {
-  geminiRateLimitedUntil = Date.now() + seconds * 1000;
-}
-
 // In-memory cache for API search queries and pipeline responses (30-minute TTL)
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const pipelineCache = new Map<string, { data: any; timestamp: number }>();
-
-export function isGeminiConfigured(): boolean {
-  const apiKey = process.env.GEMINI_API_KEY;
-  return Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
-}
 
 export function isGoogleBooksKeyConfigured(): boolean {
   return Boolean(process.env.GOOGLE_BOOKS_API_KEY);
@@ -46,22 +30,6 @@ export function googleBooksUrl(pathAndQuery: string): string {
   const key = process.env.GOOGLE_BOOKS_API_KEY;
   const base = `https://www.googleapis.com/books/v1/${pathAndQuery}`;
   return key ? `${base}&key=${encodeURIComponent(key)}` : base;
-}
-
-// Helper to instantiate Gemini SDK on the server using GEMINI_API_KEY
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!isGeminiConfigured() || !apiKey) {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
 }
 
 // Deterministic cover colors
@@ -269,88 +237,17 @@ function normalizeOpenLibraryDoc(doc: any): any | null {
   };
 }
 
-// Resilient Gemini model caller: supports gemini-2.5-flash, gemini-3.8-flash with fallback
-async function invokeGeminiWithFallback(
-  ai: GoogleGenAI,
-  prompt: string,
-  config: {
-    thinkingLevel?: ThinkingLevel;
-    responseMimeType?: string;
-    systemInstruction?: string;
-    temperature?: number;
-    preferredModel?: string;
-  } = {}
-) {
-  const modelsToTry = Array.from(
-    new Set([
-      ...(config.preferredModel ? [config.preferredModel] : []),
-      'gemini-2.5-flash',
-      'gemini-3.8-flash',
-      'gemini-3.1-flash-lite',
-      'gemini-flash-latest',
-    ])
-  );
-  let lastErr: any = null;
-
-  for (const model of modelsToTry) {
-    try {
-      const callConfig: Record<string, any> = {
-        responseMimeType: config.responseMimeType || 'application/json',
-      };
-      if (config.systemInstruction) {
-        callConfig.systemInstruction = config.systemInstruction;
-      }
-      if (typeof config.temperature === 'number') {
-        callConfig.temperature = config.temperature;
-      }
-      if (model === 'gemini-3.8-flash') {
-        callConfig.thinkingConfig = { thinkingLevel: config.thinkingLevel || ThinkingLevel.LOW };
-      } else if (model === 'gemini-2.5-flash') {
-        callConfig.thinkingConfig = { thinkingBudget: 0 };
-      } else if (model === 'gemini-3.1-flash-lite') {
-        callConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-      }
-
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: callConfig,
-      });
-      return response;
-    } catch (err: any) {
-      lastErr = err;
-      const status = err?.status || err?.code;
-      const msg = typeof err?.message === 'string' ? err.message : '';
-      if (
-        status === 404 ||
-        status === 400 ||
-        msg.includes('404') ||
-        msg.includes('400') ||
-        msg.includes('NOT_FOUND') ||
-        msg.includes('INVALID_ARGUMENT') ||
-        msg.includes('not found') ||
-        msg.includes('no longer available')
-      ) {
-        continue;
-      }
-      throw err;
-    }
-  }
-
-  throw lastErr;
-}
-
 // ----------------------------------------------------
 // 12-BOOK MOOD PICKER & GOOGLE BOOKS VERIFICATION
-// Gemini picks 12 real books for the mood, Google Books verifies them
+// Sarvam 105B picks 12 real books for the mood, Google Books verifies them
 // ----------------------------------------------------
-interface GeminiBookPick {
+interface BookPick {
   title: string;
   author: string;
   reason: string;
 }
 
-function getDeterministic12Books(moodInput: string, _avoid: string[] = []): GeminiBookPick[] {
+function getDeterministic12Books(moodInput: string, _avoid: string[] = []): BookPick[] {
   const lower = moodInput.toLowerCase();
 
   if (lower.includes('cheer') || lower.includes('laugh') || (lower.includes('sad') && !lower.includes('cry'))) {
@@ -522,14 +419,34 @@ function getDeterministic12Books(moodInput: string, _avoid: string[] = []): Gemi
   ];
 }
 
-async function get12MoodBooksFromGemini(
+const text = { type: 'string' };
+/** JSON Schema for `{ [key]: [{ ...fields }] }`: the root of a structured answer must be an object. */
+const listSchema = (key: string, fields: Record<string, object>) => ({
+  type: 'object',
+  properties: {
+    [key]: {
+      type: 'array',
+      items: { type: 'object', properties: fields, required: Object.keys(fields), additionalProperties: false },
+    },
+  },
+  required: [key],
+  additionalProperties: false,
+});
+const BOOKS_SCHEMA = listSchema('books', { title: text, author: text, reason: text });
+const QUOTES_SCHEMA = listSchema('quotes', {
+  quote: text,
+  author: text,
+  book: text,
+  mood: { type: 'string', enum: ['calm', 'reflective', 'energize', 'romantic', 'curious'] },
+});
+
+async function get12MoodBooks(
   mood: string,
   avoid: string[] = [],
   shownBookIds: string[] = [],
   filters: DiscoverFilters = DEFAULT_FILTERS
-): Promise<GeminiBookPick[]> {
-  const ai = getGeminiClient();
-  if (!ai || isGeminiRateLimited()) {
+): Promise<BookPick[]> {
+  if (!isSarvamAvailable()) {
     return getDeterministic12Books(mood, avoid);
   }
 
@@ -541,32 +458,19 @@ Hard requirements for every book: ${describeFiltersForPrompt(filters) || 'none'}
 
 Pick 12 real, published, widely acclaimed books that match this exact mood and emotional intent.
 For each book, write one concise sentence explaining how it fits this specific mood.
-Return ONLY compact JSON array:
-[
-  {
-    "title": "Exact Book Title",
-    "author": "Author Name",
-    "reason": "One-line sentence explaining why this book fits this mood."
-  }
-]`;
+Give the exact book title, the author's name, and that sentence as the reason.
+Return ONLY compact JSON: {"books": [{"title": "...", "author": "...", "reason": "..."}]}`;
 
-  try {
-    const response = await invokeGeminiWithFallback(ai, prompt, {
-      thinkingLevel: ThinkingLevel.LOW,
-      responseMimeType: 'application/json',
-    });
-    const parsed = JSON.parse(response.text || '[]');
-    if (Array.isArray(parsed) && parsed.length >= 6) {
-      return parsed.slice(0, 12).map((item: any) => ({
-        title: String(item.title || '').trim(),
-        author: String(item.author || '').trim(),
-        reason: String(item.reason || buildToneReason(undefined, mood)).trim(),
-      }));
-    }
-  } catch (err: any) {
-    if (err?.status === 429 || (typeof err?.message === 'string' && (err.message.includes('quota') || err.message.includes('429')))) {
-      setGeminiRateLimitBackoff(45);
-    }
+  const books = (await askSarvam(prompt, { name: 'book_picks', schema: BOOKS_SCHEMA }))?.books;
+  if (Array.isArray(books)) {
+    const picks = books
+      .map((item: any) => ({
+        title: String(item?.title || '').trim(),
+        author: String(item?.author || '').trim(),
+        reason: String(item?.reason || buildToneReason(undefined, mood)).trim(),
+      }))
+      .filter((pick) => pick.title && pick.author);
+    if (picks.length >= 6) return picks.slice(0, 12);
   }
 
   return getDeterministic12Books(mood, avoid);
@@ -655,7 +559,7 @@ export async function pickAndVerify12Books(
   shownBookIds: string[] = [],
   filters: DiscoverFilters = DEFAULT_FILTERS
 ): Promise<any[]> {
-  const picks = await get12MoodBooksFromGemini(mood, avoid, shownBookIds, filters);
+  const picks = await get12MoodBooks(mood, avoid, shownBookIds, filters);
 
   const verifiedPromises = picks.map(async (pick) => {
     let result = await verifyBookWithGoogleBooks(pick.title, pick.author, pick.reason);
@@ -717,7 +621,7 @@ export async function pickAndVerify12Books(
 
 // ----------------------------------------------------
 // CALM QUOTE CAROUSEL ENDPOINT: POST /api/quotes
-// Gemini picks 10 short accurate quotes under 20 words from well-known books
+// Sarvam 105B picks 10 short accurate quotes under 20 words from well-known books
 // ----------------------------------------------------
 interface LiteraryQuote {
   quote: string;
@@ -790,8 +694,7 @@ const DEFAULT_LITERARY_QUOTES: LiteraryQuote[] = [
 ];
 
 export async function getQuotes(mood: string, timeOfDay: string): Promise<LiteraryQuote[]> {
-  const ai = getGeminiClient();
-  if (!ai || isGeminiRateLimited()) {
+  if (!isSarvamAvailable()) {
     return DEFAULT_LITERARY_QUOTES;
   }
 
@@ -813,48 +716,22 @@ Context:
 
 For each quote, assign one fitting mood tag: "calm" | "reflective" | "energize" | "romantic" | "curious".
 
-Return ONLY compact JSON array of 10 items:
-[
-  {
-    "quote": "Quote text under 20 words.",
-    "author": "Author Name",
-    "book": "Book Title",
-    "mood": "calm | reflective | energize | romantic | curious"
-  }
-]`;
+Return ONLY compact JSON with 10 items: {"quotes": [{"quote": "...", "author": "...", "book": "...", "mood": "..."}]}`;
 
-  try {
-    const response = await invokeGeminiWithFallback(ai, prompt, {
-      preferredModel: 'gemini-2.5-flash',
-      temperature: 0.4,
-      thinkingLevel: ThinkingLevel.LOW,
-      responseMimeType: 'application/json',
-    });
-
-    const parsed = JSON.parse(response.text || '[]');
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      const cleanQuotes = parsed
-        .slice(0, 10)
-        .map((item: any) => ({
-          quote: String(item.quote || '')
-            .replace(/^["'“”]|["'“”]$/g, '')
-            .trim(),
-          author: String(item.author || '').trim(),
-          book: String(item.book || '').trim(),
-          mood: ['calm', 'reflective', 'energize', 'romantic', 'curious'].includes(item.mood)
-            ? item.mood
-            : 'reflective',
-        }))
-        .filter((q) => q.quote && q.author);
-
-      if (cleanQuotes.length >= 5) {
-        return cleanQuotes;
-      }
-    }
-  } catch (err: any) {
-    if (err?.status === 429 || (typeof err?.message === 'string' && (err.message.includes('quota') || err.message.includes('429')))) {
-      setGeminiRateLimitBackoff(45);
-    }
+  const quotes = (await askSarvam(prompt, { name: 'quotes', schema: QUOTES_SCHEMA, temperature: 0.4 }))?.quotes;
+  if (Array.isArray(quotes)) {
+    const cleanQuotes = quotes
+      .slice(0, 10)
+      .map((item: any) => ({
+        quote: String(item?.quote || '')
+          .replace(/^["'“”]|["'“”]$/g, '')
+          .trim(),
+        author: String(item?.author || '').trim(),
+        book: String(item?.book || '').trim(),
+        mood: ['calm', 'reflective', 'energize', 'romantic', 'curious'].includes(item?.mood) ? item.mood : 'reflective',
+      }))
+      .filter((q) => q.quote && q.author);
+    if (cleanQuotes.length >= 5) return cleanQuotes;
   }
   return DEFAULT_LITERARY_QUOTES;
 }
@@ -867,7 +744,7 @@ export interface PipelinePayload {
   cached?: boolean;
 }
 
-/** Gemini picks 12 real books for the mood; Google Books / Open Library verify them. */
+/** Sarvam 105B picks 12 real books for the mood; Google Books / Open Library verify them. */
 export async function getPipelineRecommendations(
   userRequest: string,
   avoid: string[] = [],

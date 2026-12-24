@@ -80,7 +80,7 @@ const CHECKS: Record<string, { label: string; bad: string }> = {
   FIRESTORE_DATABASE_ID: { label: 'Firestore database ID', bad: 'Firestore database ID missing — the server may use the wrong database' },
   ANALYTICS_HMAC_SECRET: { label: 'Analytics secret', bad: 'Analytics secret missing — usage isn’t counted and account tools are off' },
   CRON_SECRET: { label: 'Cron secret', bad: 'Cron secret missing — the nightly rollup can’t run' },
-  GEMINI_API_KEY: { label: 'Gemini API key', bad: 'Gemini key missing — AI recommendations use fallback mode' },
+  SARVAM_API_KEY: { label: 'Sarvam API key', bad: 'Sarvam key missing — AI recommendations use fallback mode' },
   GOOGLE_BOOKS_API_KEY: { label: 'Google Books API key', bad: 'Google Books key missing — book look-ups share a small anonymous quota' },
   FIREBASE_WEB_API_KEY: { label: 'Web API key', bad: 'Web API key missing — password-reset emails can’t be sent. Set FIREBASE_WEB_API_KEY in Vercel' },
 };

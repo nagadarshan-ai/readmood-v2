@@ -203,7 +203,7 @@ npm run make-admin -- owner@example.com --role owner --emulator
 VITE_USE_FIREBASE_EMULATORS=true npx vite build
 NODE_ENV=production PORT=3917 CRON_SECRET=local-baseline-cron \
   ANALYTICS_HMAC_SECRET=local-baseline-hmac-secret-0123456789abcdef \
-  GEMINI_API_KEY= GOOGLE_BOOKS_API_KEY= npx tsx server.ts
+  SARVAM_API_KEY= GOOGLE_BOOKS_API_KEY= npx tsx server.ts
 
 # 4. API timings and Lighthouse
 CRON_SECRET=local-baseline-cron node scripts/baseline/api-timings.mjs > api.json

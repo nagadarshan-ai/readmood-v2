@@ -7,7 +7,6 @@
 import {
   getPipelineRecommendations,
   getQuotes,
-  isGeminiConfigured,
   isGoogleBooksKeyConfigured,
 } from './core.ts';
 import { z, ZodError } from 'zod';
@@ -15,6 +14,7 @@ import { sanitizeFilters } from '../shared/filters.ts';
 import { HttpError } from './http.ts';
 import { clientIp, rateLimit } from './security.ts';
 import { applyMoodMemoryBoost } from '../shared/moodMemory/boost.ts';
+import { isSarvamConfigured } from './sarvam.ts';
 import { adminSelfCheck, isFirebaseAdminConfigured, isFirestoreDatabaseIdSet, verifyRequestUid } from './firebaseAdmin.ts';
 import { loadServerMoodLifts, parseMoodContext } from './moodMemory.ts';
 import { errorSummary } from '../shared/redact.ts';
@@ -118,7 +118,7 @@ export const healthHandler = route(['GET', 'HEAD'], async (req, res) => {
     region: process.env.VERCEL_REGION || null,
     commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || null,
     env: {
-      GEMINI_API_KEY: isGeminiConfigured(),
+      SARVAM_API_KEY: isSarvamConfigured(),
       GOOGLE_BOOKS_API_KEY: isGoogleBooksKeyConfigured(),
       // Needed for every signed-in gift route and for Mood Memory personalisation.
       FIREBASE_SERVICE_ACCOUNT: isFirebaseAdminConfigured(),
@@ -143,7 +143,7 @@ export const pipelineHandler = route(['POST'], async (req, res) => {
   if (!userRequest) {
     return res.status(400).json({ error: 'userRequest is required' });
   }
-  // Each search can call Gemini and the book APIs: per-IP cap, shared across instances.
+  // Each search can call Sarvam and the book APIs: per-IP cap, shared across instances.
   await rateLimit({ key: `pipeline:${clientIp(req)}`, limit: 60, windowSeconds: 600, message: 'Too many searches. Please wait a few minutes.' });
   // Mood Memory: only for a verified reader, using lifts re-read from their own
   // sessions server-side. Runs alongside the (shared, cached) recommendations and

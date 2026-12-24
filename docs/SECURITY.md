@@ -78,7 +78,7 @@ npx firebase deploy --only firestore:rules,storage --project readmood-v2
 ## 4. Secrets
 
 - `gitleaks` (8.18.4) over the whole git history: **no secrets**. Two allowlisted non-secrets (`.gitleaks.toml`): the Firebase *web* config (public by design) and a fake test cron secret. CI runs gitleaks on every push.
-- Client bundle: only the Firebase web API key (public). No service-account, Gemini, SMTP, cron, HMAC or salt values. The only `VITE_` variables are `VITE_USE_FIREBASE_EMULATORS` and `VITE_APPCHECK_SITE_KEY` (a public reCAPTCHA site key).
+- Client bundle: only the Firebase web API key (public). No service-account, Sarvam, SMTP, cron, HMAC or salt values. The only `VITE_` variables are `VITE_USE_FIREBASE_EMULATORS` and `VITE_APPCHECK_SITE_KEY` (a public reCAPTCHA site key).
 - `.env.local` and `service-account.json` hold real credentials locally; both are gitignored and were never committed.
 - **Recommended:** restrict the Firebase web API key in Google Cloud → Credentials (HTTP referrers `readmode.vercel.app/*` and your preview domains; APIs: Identity Toolkit, Token Service, Cloud Firestore, Firebase App Check).
 

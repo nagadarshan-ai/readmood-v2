@@ -23,7 +23,7 @@ vi.mock('../firebaseAdmin.ts', () => ({
   isFirestoreDatabaseIdSet: () => true,
   checkRequestToken: async () => ({ status: 'missing' }),
 }));
-vi.mock('../core.ts', () => ({ isGeminiConfigured: () => false, isGoogleBooksKeyConfigured: () => false }));
+vi.mock('../core.ts', () => ({ isGoogleBooksKeyConfigured: () => false }));
 
 const { ADMIN_ROUTE_HANDLERS, adminRouter } = await import('./handlers.ts');
 const { requireAdmin } = await import('./auth.ts');
