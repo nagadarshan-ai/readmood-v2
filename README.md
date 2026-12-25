@@ -40,7 +40,7 @@ flowchart TD
 
 ## What the reader does
 
-1. They describe a mood, like "I want something cozy and funny." They can also set filters (language, genre, fiction or non-fiction) and pick a mood.
+1. They describe a mood, like "I want something cozy and funny." They can type it, or press Speak and say it in Hindi, Kannada or English; the words appear in the box to check first. They can also set filters (language, genre, fiction or non-fiction) and pick a mood.
 2. They tap search and wait a few seconds.
 3. They see about 10–12 book cards, each with a short reason it fits.
 4. They can ask for more, and the app avoids books it has already shown
@@ -99,6 +99,8 @@ npm test           # unit tests
 npm run lint       # tsc --noEmit
 ```
 
+The API runs in Vercel's Mumbai region (`regions` in `vercel.json`), next to Sarvam's servers.
+
 The offline book data platform is documented in [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md).
 
 ### Environment variables (Vercel → Project → Settings → Environment Variables)
@@ -109,7 +111,7 @@ Set these for **Production and Preview**. `GET /api/health` reports each one as 
 |---|---|---|
 | `FIREBASE_SERVICE_ACCOUNT` | **yes** | The complete service-account key file as one value: either the **raw JSON exactly as downloaded** (starts with `{`, multi-line is fine) or **that JSON base64-encoded** (no line breaks). Not separate variables. `private_key` may contain real newlines or `\n` escapes. Get it from Firebase Console → Project settings → Service accounts → *Generate new private key* (project `readmood-v2`). Without it, every signed-in gift route returns `500 server_misconfigured`, and Mood Memory personalisation is off. |
 | `FIRESTORE_DATABASE_ID` | yes | `(default)`. V2 uses the project's default database; the original app used a named one. |
-| `SARVAM_API_KEY` | recommended | Create it at [indus.sarvam.ai](https://indus.sarvam.ai/key-management). Sarvam 105B picks the books for a mood (Discover and gift suggestions) and writes the quote carousel. Without it, books come only from the app's own catalogue (empty for now) and the quote carousel is hidden. |
+| `SARVAM_API_KEY` | recommended | Create it at [indus.sarvam.ai](https://indus.sarvam.ai/key-management). Sarvam 105B picks the books for a mood (Discover and gift suggestions) and writes the quote carousel, Saaras turns a spoken mood into text, and Bulbul reads a book's reason aloud. Without it, books come only from the app's own catalogue (empty for now), the quote carousel is hidden, the Speak button asks readers to type instead, and Listen says it isn't available. |
 | `GOOGLE_BOOKS_API_KEY` | recommended | Covers, summaries and links when the server verifies picked books. Without it, calls use Google's anonymous per-IP quota, which shared Vercel IPs run out of, and verification falls back to Open Library (fewer covers, no prices). |
 | `RATE_LIMIT_SALT` | recommended | Random secret used to hash IPs in rate-limit records. |
 | `ANALYTICS_HMAC_SECRET` | **yes** (all environments) | 32+ random characters (`openssl rand -base64 48`). Turns a uid into the anonymous id stored with usage events. **Never change it once set** (every reader would look new). Without it, `/api/events` answers `503 analytics_unconfigured`, nothing is recorded and `/admin` stays empty. `/api/health` → `analyticsConfigured`. |

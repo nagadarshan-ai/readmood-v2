@@ -17,6 +17,9 @@ import { authEmailHandler } from './server/email/authEmail.ts';
 import { rollupCronHandler } from './server/analytics/cron.ts';
 import { readFile } from 'fs/promises';
 import { guarded } from './server/guard.ts';
+import { transcribeHandler } from './server/transcribe.ts';
+import { speakHandler } from './server/speak.ts';
+import { MAX_VOICE_BYTES } from './shared/voice.ts';
 import { cspReportHandler } from './server/cspReport.ts';
 import { localSecurityHeaders } from './server/localHeaders.ts';
 
@@ -31,6 +34,7 @@ const isProd = process.env.NODE_ENV === 'production';
 
 // Same limits as the Vercel functions (server/guard.ts); bad JSON gets a plain 400, never a stack trace.
 app.use(express.json({ limit: '64kb', type: ['application/json', 'application/csp-report', 'application/reports+json'] }));
+app.use('/api/transcribe', express.raw({ limit: MAX_VOICE_BYTES, type: 'application/octet-stream' }));
 app.use((err: any, _req: Request, res: Response, next: (e?: unknown) => void) => {
   if (!err) return next();
   const status = err.type === 'entity.too.large' ? 413 : 400;
@@ -58,6 +62,10 @@ for (const { path: routePath, handler } of GIFT_ROUTES) {
   app.all(routePath, withParams(handler));
 }
 app.get(GIFT_PAGE_ROUTE.path, withParams(GIFT_PAGE_ROUTE.handler));
+
+const safeTranscribe = guarded(transcribeHandler, { maxBodyBytes: MAX_VOICE_BYTES });
+app.all('/api/transcribe', (req: Request, res: Response) => safeTranscribe(req as any, res as any));
+app.all('/api/speak', plain(speakHandler));
 
 // Analytics + admin (on Vercel: api/events.ts, api/admin-router.ts, api/cron/rollup.ts).
 app.all('/api/events', plain(eventsHandler));

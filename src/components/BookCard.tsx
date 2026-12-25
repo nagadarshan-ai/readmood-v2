@@ -3,11 +3,13 @@ import { Book, MatchStrength } from '../api/types';
 import { BookCover } from './BookCover';
 import { MatchLabel } from './MatchLabel';
 import { Button } from './Button';
+import { ListenButton } from './ListenButton';
 import { Plus, Check, Bookmark, Star, ExternalLink, ThumbsDown, Sparkles, Smile, Frown } from 'lucide-react';
 import { getFeedbackForBook, saveMoodFeedback } from '../api/moodFeedback';
 import { trackFeedback } from '../api/analytics';
 import { getBookLink } from '../utils/bookLinks';
 import { normalizeSynopsis, toOverview } from '../../shared/text.ts';
+import { canSpeak } from '../../shared/speech.ts';
 
 interface BookCardProps {
   book: Book;
@@ -181,9 +183,10 @@ export const BookCard: React.FC<BookCardProps> = ({
             {/* "Why this matches you" prominent reason banner */}
             {(reason || moodMemoryNote || (whyItFits && whyItFits.length > 0)) && (
               <div className="mt-3 p-3 rounded-[8px] bg-[var(--color-paper)] border border-[var(--color-line)]/80">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B8432A] mb-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#B8432A] mb-1">
                   <Sparkles className="w-3.5 h-3.5 text-[#B8432A] shrink-0" aria-hidden="true" />
                   <span>Why this matches you:</span>
+                  {reason && canSpeak(book.title, reason) && <ListenButton title={book.title} reason={reason} />}
                 </div>
                 {moodMemoryNote && (
                   <p className="text-xs text-[var(--color-ink)] leading-relaxed font-sans mb-1">

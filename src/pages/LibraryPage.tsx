@@ -515,9 +515,9 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-6 space-y-5 text-[var(--color-ink)] shadow-[0_16px_32px_rgba(0,0,0,0.12)]"
+            className="w-full max-w-md rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden text-[var(--color-ink)] shadow-[0_16px_32px_rgba(0,0,0,0.12)]"
           >
-            <div className="flex items-center justify-between border-b border-[var(--color-line)] pb-3">
+            <div className="shrink-0 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-6 pb-3">
               <div>
                 <h3 className="font-serif text-lg font-bold text-[var(--color-ink)]">
                   Log reading progress
@@ -536,96 +536,99 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               </button>
             </div>
 
-            <BeforeMoodField state={progressBeforeMood} />
+            {/* Only the fields scroll, so Save stays visible on short screens */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+              <BeforeMoodField state={progressBeforeMood} />
 
-            {/* Pages Read Input */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                Pages read (up to {loggingItem.book.pages})
-              </label>
-              <div className="flex items-center gap-2">
+              {/* Pages Read Input */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Pages read (up to {loggingItem.book.pages})
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={loggingItem.book.pages}
+                    value={inputPages}
+                    onChange={(e) => setInputPages(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setInputPages(loggingItem.book.pages)}
+                    className="text-xs text-[#2F6B4F] font-medium whitespace-nowrap px-2 py-1 rounded bg-[#2F6B4F]/10 cursor-pointer"
+                  >
+                    Finished!
+                  </button>
+                </div>
+              </div>
+
+              {/* Minutes Logged */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Minutes in this session
+                </label>
                 <input
                   type="number"
                   min={0}
-                  max={loggingItem.book.pages}
-                  value={inputPages}
-                  onChange={(e) => setInputPages(Number(e.target.value))}
+                  step={5}
+                  value={inputMinutes}
+                  onChange={(e) => setInputMinutes(Number(e.target.value))}
                   className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
                 />
-                <button
-                  type="button"
-                  onClick={() => setInputPages(loggingItem.book.pages)}
-                  className="text-xs text-[#2F6B4F] font-medium whitespace-nowrap px-2 py-1 rounded bg-[#2F6B4F]/10 cursor-pointer"
-                >
-                  Finished!
-                </button>
+              </div>
+
+              {/* Star Rating */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Rating
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setInputRating(star)}
+                      className="p-1 rounded hover:bg-[var(--color-line)]/50 cursor-pointer text-[#E8B431]"
+                      aria-label={`Rate ${star} star`}
+                    >
+                      <Star
+                        className={`w-5 h-5 ${
+                          star <= inputRating ? 'fill-current' : 'opacity-30'
+                        }`}
+                        strokeWidth={1.5}
+                      />
+                    </button>
+                  ))}
+                  {inputRating > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setInputRating(0)}
+                      className="text-[11px] text-[var(--color-muted)] ml-2 hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Personal Notes */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Notes & takeaways
+                </label>
+                <textarea
+                  rows={3}
+                  value={inputNotes}
+                  onChange={(e) => setInputNotes(e.target.value)}
+                  placeholder="Memorable quotes, thoughts, or reflections..."
+                  className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-muted)]/60 focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)] resize-none"
+                />
               </div>
             </div>
 
-            {/* Minutes Logged */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                Minutes in this session
-              </label>
-              <input
-                type="number"
-                min={0}
-                step={5}
-                value={inputMinutes}
-                onChange={(e) => setInputMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
-              />
-            </div>
-
-            {/* Star Rating */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                Rating
-              </label>
-              <div className="flex items-center gap-1.5">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() => setInputRating(star)}
-                    className="p-1 rounded hover:bg-[var(--color-line)]/50 cursor-pointer text-[#E8B431]"
-                    aria-label={`Rate ${star} star`}
-                  >
-                    <Star
-                      className={`w-5 h-5 ${
-                        star <= inputRating ? 'fill-current' : 'opacity-30'
-                      }`}
-                      strokeWidth={1.5}
-                    />
-                  </button>
-                ))}
-                {inputRating > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setInputRating(0)}
-                    className="text-[11px] text-[var(--color-muted)] ml-2 hover:underline cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Personal Notes */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                Notes & takeaways
-              </label>
-              <textarea
-                rows={3}
-                value={inputNotes}
-                onChange={(e) => setInputNotes(e.target.value)}
-                placeholder="Memorable quotes, thoughts, or reflections..."
-                className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-muted)]/60 focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)] resize-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--color-line)]">
+            <div className="shrink-0 flex items-center justify-end gap-3 px-6 py-3 border-t border-[var(--color-line)]">
               <Button
                 variant="ghost"
                 size="sm"
