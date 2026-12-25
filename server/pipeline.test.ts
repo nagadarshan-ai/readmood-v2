@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanguageName } from '../shared/languages.ts';
 import { TEST_BOOKS } from '../tests/fixtures/books.ts';
 
+/** The committed list of recent books: empty unless a test fills it. */
+const newBooks = vi.hoisted((): Record<string, object[]> => ({}));
+vi.mock('./newBooks.data.ts', () => ({ NEW_BOOKS: newBooks, SHELVES: {} }));
+
 /** Stands in for Sarvam's chat endpoint: gets the request body, returns a response. */
 const sarvam = vi.fn();
 const answer = (content: string) => json({ choices: [{ message: { content } }] });
@@ -61,6 +65,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
+  for (const language of Object.keys(newBooks)) delete newBooks[language];
   for (const k of ENV) (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]));
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -328,6 +333,60 @@ describe('Indian languages', () => {
 
     const [rec] = (await getPipelineRecommendations('calm', [], [], filters('Tamil'))).recommendations;
     expect(rec.book).toMatchObject({ title: 'வழிகாட்டி', language: 'Tamil', availableLanguages: ['English', 'Tamil'], coverUrl: expect.stringContaining('/7-M.jpg') });
+  });
+});
+
+describe('new books', () => {
+  const YEAR = new Date().getFullYear();
+  const novel = (id: number, title: string, extra = {}) => ({ key: `/works/OL${id}W`, title, author_name: ['New Author'], first_publish_year: YEAR, language: ['eng'], subject: ['Fiction'], description: `About ${title}.`, ...extra });
+  const answers = (shelf: object[]) =>
+    sarvam.mockImplementation(async (body) => answer(JSON.stringify({ books: body.response_format.json_schema.name === 'shelf_picks' ? shelf : PICKS })));
+  const shelfPrompt = () => sarvam.mock.calls.map((c) => c[0]).find((b) => b.response_format.json_schema.name === 'shelf_picks')?.messages[0].content;
+
+  it('an English search mixes in new books Sarvam chose from the list, and ignores numbers that are not on it', async () => {
+    newBooks.English = [novel(1, 'Fresh Start'), novel(2, 'Second Wind')];
+    answers([{ number: 2, reason: 'Hopeful.' }, { number: 40, reason: 'Invented.' }, { number: 0, reason: 'Invented.' }]);
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('something hopeful');
+
+    expect(recommendations).toHaveLength(12);
+    expect(recommendations.slice(0, 3).map((r) => r.book.title)).toEqual(['Quiet Harbour 1', 'Second Wind', 'Quiet Harbour 2']);
+    expect(recommendations[1]).toMatchObject({ reason: 'Hopeful.', book: { id: 'ol_OL2W', firstPublished: YEAR, summary: 'About Second Wind.' } });
+    expect(shelfPrompt()).toContain(`1. Fresh Start by New Author (Fiction, NEW ${YEAR}): About Fresh Start.`);
+  });
+
+  it('labels a book that is in English and other languages as English', async () => {
+    newBooks.English = [novel(1, 'Everywhere', { language: ['dut', 'eng'] })];
+    sarvam.mockImplementation(async (body) => answer(JSON.stringify({ books: body.response_format.json_schema.name === 'shelf_picks' ? [] : [{ title: 'Everywhere', author: 'New Author', reason: 'r' }] })));
+    fetchMock.mockImplementation(async (url: string) => (url.includes('googleapis.com') ? json({}, 429) : json({ docs: [novel(1, 'Everywhere', { language: ['dut', 'eng'] })] })));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    expect((await getPipelineRecommendations('calm')).recommendations[0].book.language).toBe('English');
+  });
+
+  it('keeps new books to the filters, and still shows them when every catalogue is down', async () => {
+    newBooks.English = [novel(1, 'Long Novel', { number_of_pages_median: 700 }), novel(2, 'Short Novel', { number_of_pages_median: 150 })];
+    answers([{ number: 1, reason: 'Quick.' }]);
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('calm', [], [], { language: 'any', length: 'short', kind: 'any' });
+    expect(recommendations.map((r) => r.book.title)).toEqual(['Short Novel']);
+  });
+
+  it('in a crisis: does not send the reader\'s words, keeps their language and leaves out bleak books', async () => {
+    newBooks.Hindi = [novel(1, 'Dark', { language: ['hin'], description: 'A murder in a small town.' }), novel(2, 'Light', { language: ['hin'] })];
+    answers([{ number: 1, reason: 'a' }, { number: 2, reason: 'b' }]);
+    fetchMock.mockResolvedValue(json({ docs: [] }));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const out = await getPipelineRecommendations('मैं मरना चाहता हूँ');
+
+    expect(out.language).toBe('Hindi');
+    expect(out.recommendations.map((r) => r.book.title)).toEqual(['Light']);
+    expect(JSON.stringify(sarvam.mock.calls.map((c) => c[0]))).not.toContain('मरना');
   });
 });
 

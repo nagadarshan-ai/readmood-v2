@@ -8,7 +8,10 @@ import { fetchWithTimeout } from './net.ts';
 import { HttpError } from './http.ts';
 import { askSarvam, CHAT_TIMEOUT_MS, isSarvamAvailable, isSarvamConfigured, translateWithSarvam } from './sarvam.ts';
 import { isSameBook } from './bookMatch.ts';
+import { isNewRelease } from '../shared/newRelease.ts';
 import { getLanguage, Language, languageAskedFor, languageFromCode, LanguageName } from '../shared/languages.ts';
+import { classifySituation, COMFORT_THEMES_TO_AVOID, isDarkForComfort } from '../shared/gifts/safety.ts';
+import { NEW_BOOKS, SHELVES } from './newBooks.data.ts';
 import { CATALOG_BOOKS } from '../src/api/catalog.ts';
 import {
   DEFAULT_FILTERS,
@@ -182,11 +185,11 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
       ? doc.first_sentence.value
       : doc.first_sentence;
   }
-  if (!description && Array.isArray(doc.subject) && doc.subject.length > 0) {
-    description = `${title} by ${authors.join(', ')}. A compelling work exploring ${doc.subject.slice(0, 4).join(', ')}.`;
-  }
   if (!description && doc.description) {
     description = typeof doc.description === 'string' ? doc.description : doc.description?.value || '';
+  }
+  if (!description && Array.isArray(doc.subject) && doc.subject.length > 0) {
+    description = `${title} by ${authors.join(', ')}. A compelling work exploring ${doc.subject.slice(0, 4).join(', ')}.`;
   }
   if (!description) {
     description = `${title} by ${authors.join(', ')}${doc.first_publish_year ? `, first published in ${doc.first_publish_year}` : ''}.`;
@@ -196,7 +199,9 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
   // Only a real work key ("/works/OL123W") gives a deep link; otherwise no link.
   const workKey = typeof doc.key === 'string' && /^\/works\/OL\d+W$/.test(doc.key) ? doc.key : '';
   const keyId = workKey ? workKey.replace('/works/', '') : Math.random().toString(36).slice(2, 9);
-  const categories = Array.isArray(doc.subject) && doc.subject.length > 0 ? doc.subject.slice(0, 3) : ['Fiction'];
+  // "Serie:Cerulean_Chronicles" is a librarian's tag, not a subject.
+  const subjects = (Array.isArray(doc.subject) ? doc.subject : []).filter((s: unknown) => typeof s === 'string' && !/^\w+:\S/.test(s));
+  const categories = subjects.length > 0 ? subjects.slice(0, 3) : ['Fiction'];
   const rating = typeof doc.ratings_average === 'number' ? Math.round(doc.ratings_average * 10) / 10 : undefined;
   const ratingsCount = typeof doc.ratings_count === 'number' ? doc.ratings_count : undefined;
   const palette = getPalette(title + keyId);
@@ -206,7 +211,8 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
     id: `ol_${keyId}`,
     title,
     authors,
-    language: language && languages.includes(language.name) ? language.name : languages[0],
+    // The list is alphabetical by code, so a book in English and others can start with any of them.
+    language: language && languages.includes(language.name) ? language.name : languages.includes('English') ? 'English' : languages[0],
     availableLanguages: languages,
     categories,
     fiction: looksLikeFiction(categories, title),
@@ -225,6 +231,7 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
     coverUrl,
     rating,
     ratingsCount,
+    firstPublished: typeof doc.first_publish_year === 'number' ? doc.first_publish_year : undefined,
     source: 'open_library',
   };
 }
@@ -498,9 +505,7 @@ const SMALL_SHELF = 20;
  * Books Open Library lists in a language, most-read first, with those first
  * written in it (so listed in only a language or two) ahead of world classics.
  */
-async function languageShelf(language: Language, deadline: number): Promise<any[]> {
-  const cached = shelfCache.get(language.name);
-  if (cached && Date.now() - cached.timestamp < SHELF_TTL_MS) return cached.books;
+export async function shelfDocs(language: Language, deadline: number): Promise<any[]> {
   const list = (query: string) =>
     openLibraryDocs(`q=${encodeURIComponent(query)}&sort=readinglog&limit=100&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`, deadline);
   let docs = await list(`${inOpenLibrary(language)} AND ${LITERATURE}`);
@@ -509,19 +514,49 @@ async function languageShelf(language: Language, deadline: number): Promise<any[
   const byKey = new Map(docs.filter((d) => Array.isArray(d?.author_name) && /^\/works\/OL\d+W$/.test(d?.key)).map((d) => [d.key, d]));
   const isLocal = (d: any) => Array.isArray(d.language) && d.language.length <= 2;
   const all = [...byKey.values()];
-  const books = [...all.filter(isLocal), ...all.filter((d) => !isLocal(d))]
-    .slice(0, SHELF_SIZE)
-    .map((d) => normalizeOpenLibraryDoc(d, language));
+  return [...all.filter(isLocal), ...all.filter((d) => !isLocal(d))].slice(0, SHELF_SIZE);
+}
+
+/** The shelf kept in newBooks.data.ts, or else looked up, which can take Open Library 8 s. */
+async function languageShelf(language: Language, deadline: number): Promise<any[]> {
+  const cached = shelfCache.get(language.name);
+  if (cached && Date.now() - cached.timestamp < SHELF_TTL_MS) return cached.books;
+  const docs = SHELVES[language.name] ?? (await shelfDocs(language, deadline));
+  const books = docs.map((d) => normalizeOpenLibraryDoc(d, language));
   shelfCache.set(language.name, { books, timestamp: Date.now() });
   return books;
 }
 
+/** Recent books kept in newBooks.data.ts, as they read in `language`. */
+const newBooksIn = (language: Language): any[] => (NEW_BOOKS[language.name] ?? []).map((doc) => normalizeOpenLibraryDoc(doc, language));
+
+/** The language's new books, then for an Indian language the ones Open Library readers save most. */
+async function shelfFor({ language, deadline }: Search): Promise<any[]> {
+  if (!language) return newBooksIn(getLanguage('English')!);
+  const fresh = newBooksIn(language);
+  try {
+    const known = new Set(fresh.map((book) => book.id));
+    return [...fresh, ...(await languageShelf(language, deadline)).filter((book) => !known.has(book.id))];
+  } catch (err) {
+    if (fresh.length === 0) throw err;
+    return fresh;
+  }
+}
+
+/** One line of the list Sarvam chooses from. New books say what they are about: it may never have heard of them. */
+function shelfLine(book: any, index: number): string {
+  const about = isNewRelease(book) ? `, NEW ${book.firstPublished}` : '';
+  const line = `${index + 1}. ${book.title} by ${book.authors.slice(0, 2).join(', ')} (${book.categories.join(', ')}${about})`;
+  return isNewRelease(book) ? `${line}: ${book.summary.slice(0, 160)}` : line;
+}
+
 /**
- * The other way round, for languages whose books Sarvam knows less well: it
- * chooses for the mood from books a catalogue really lists in that language.
+ * The other way round: Sarvam chooses for the mood from books a catalogue really
+ * lists. This is how it recommends books newer than its own knowledge, and books
+ * in languages it knows less well.
  */
-async function picksFromShelf(search: Search, language: Language): Promise<any[]> {
-  const shelf = (await languageShelf(language, search.deadline)).filter(
+async function picksFromShelf(search: Search): Promise<any[]> {
+  const shelf = (await shelfFor(search)).filter(
     (book) => matchesFilters(book, search.filters) && !search.shownBookIds.includes(book.id)
   );
   if (shelf.length === 0) return [];
@@ -530,10 +565,11 @@ async function picksFromShelf(search: Search, language: Language): Promise<any[]
 Reader's requested mood: "${search.mood}"
 Excluded topics or genres: ${search.avoid.join(', ') || 'none'}
 
-These are real books available in ${language.name}:
-${shelf.map((b, i) => `${i + 1}. ${b.title} by ${b.authors.slice(0, 2).join(', ')} (${b.categories.join(', ')})`).join('\n')}
+These are real books available in ${search.language?.name ?? 'English'}:
+${shelf.map(shelfLine).join('\n')}
 
-Choose up to 8 that suit this mood. Leave out any book you can't judge from what you know or what is listed; choosing few or none is fine.
+Choose up to 8 that suit this mood, best first. Books marked NEW came out recently: include up to 4 of them if they truly suit the mood.
+Leave out any book you can't judge from what you know or what is listed; choosing few or none is fine.
 For each, give its number and one concise sentence in ${search.reasonsIn} explaining how it fits this mood.
 Return ONLY compact JSON: {"books": [{"number": 1, "reason": "..."}]}`;
 
@@ -544,6 +580,12 @@ Return ONLY compact JSON: {"books": [{"number": 1, "reason": "..."}]}`;
     const reason = String(c?.reason || '').trim();
     return book && reason ? [recommendation(book, 'Good match', reason)] : [];
   });
+}
+
+/** Takes from each list in turn, so the first books shown include some of both. */
+function inTurn<T>(lists: T[][]): T[] {
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  return Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat();
 }
 
 /** Translates English reasons in one request. They stay in English if that fails or time is short. */
@@ -601,8 +643,8 @@ export async function pickAndVerify12Books(
   };
 
   // Either way of finding books can fail on its own; only both failing is an error.
-  const lists = await Promise.allSettled([checkedPicks(search), ...(language ? [picksFromShelf(search, language)] : [])]);
-  const found = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []));
+  const lists = await Promise.allSettled([checkedPicks(search), picksFromShelf(search)]);
+  const found = inTurn(lists.map((l) => (l.status === 'fulfilled' ? l.value : [])));
   const failure = lists.find((l) => l.status === 'rejected');
   if (found.length === 0 && failure) throw failure.reason;
 
@@ -694,7 +736,14 @@ export interface PipelinePayload {
   cached?: boolean;
 }
 
-/** Sarvam 105B picks books for the mood; only those Google Books or Open Library lists are returned. */
+/** What Sarvam is asked for instead of the reader's own words when those suggest they may harm themselves. */
+const CRISIS_REQUEST = 'gentle, comforting, hopeful books for someone going through a very hard time';
+
+/**
+ * Sarvam 105B picks books for the mood; only those Google Books or Open Library
+ * lists are returned. In a crisis the reader's words are not sent, and nothing
+ * bleak comes back (the page also shows a helpline, see SupportCard).
+ */
 export async function getPipelineRecommendations(
   userRequest: string,
   avoid: string[] = [],
@@ -702,6 +751,13 @@ export async function getPipelineRecommendations(
   filters: DiscoverFilters = DEFAULT_FILTERS,
   options: PickOptions = {}
 ): Promise<PipelinePayload> {
+  if (classifySituation(userRequest).crisis) {
+    const language = searchLanguage(userRequest, filters);
+    const gentle = await getPipelineRecommendations(CRISIS_REQUEST, [...avoid, ...COMFORT_THEMES_TO_AVOID], shownBookIds, { ...filters, language: language ?? filters.language }, options);
+    const recommendations = gentle.recommendations.filter((r) => !isDarkForComfort(r.book));
+    return { ...gentle, recommendations, candidateCount: recommendations.length };
+  }
+
   const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}`;
   const cached = pipelineCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {

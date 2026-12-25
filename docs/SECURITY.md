@@ -11,7 +11,7 @@ What protects ReadMood, how to check it, and what is still to do. Last reviewed 
 | X-Frame-Options | `DENY` | `DENY` | `DENY` |
 | X-Content-Type-Options | `nosniff` | `nosniff` | `nosniff` |
 | Referrer-Policy | `strict-origin-when-cross-origin` (`/auth/action`: `no-referrer`) | `no-referrer` | `strict-origin-when-cross-origin` |
-| Permissions-Policy | camera, microphone, geolocation, payment, usb, interest-cohort off | same | same |
+| Permissions-Policy | microphone for ReadMood itself only (speak your mood); camera, geolocation, payment, usb, interest-cohort off | all off, microphone too | all off, microphone too |
 | Access-Control-Allow-Origin | `https://readmood-v2.vercel.app` (replaces Vercel's default `*`) | — | only for allowed origins (below) |
 
 ### CSP: what it allows
@@ -37,13 +37,15 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: https://evil.example' https
 Every `/api` function is wrapped by `guarded()`:
 
 - **Origin:** allowed if it is the page's own origin, `https://readmood-v2.vercel.app`, `APP_URL`, this deployment's preview URLs (`VERCEL_URL`, `VERCEL_BRANCH_URL`), or `http://localhost:*` outside production. Any other `Origin` → `403` with no CORS headers. Requests without an `Origin` (same-origin GETs, curl, Vercel Cron) pass.
-- **Body size:** `413` above 16 KB (64 KB for the recommendation pipeline).
+- **Body size:** `413` above 16 KB (64 KB for the recommendation pipeline, 2 MB for a voice recording).
 - **Errors:** anything unexpected → `500 {"error":"Something went wrong…"}`; never a stack trace or internal message.
 
 | Route | Who | Validation | Rate limit |
 |---|---|---|---|
 | `GET /api/health` | public | — | 60/min per IP (per instance) |
 | `POST /api/recommendations/pipeline` | public (token only for personalisation) | zod: fields trimmed and capped | 60 / 10 min per IP |
+| `POST /api/transcribe` | public | size, and the first bytes must be a WebM, Ogg or MP4 recording | 30 / 10 min per IP |
+| `GET /api/transcribe` (wakes the function) | public | — | 60 / 10 min per IP |
 | `POST /api/quotes` | public | zod | 30 / 10 min per IP |
 | `POST /api/events` | signed-in (others ignored) | zod | 300 / h per reader (per instance) |
 | `GET /api/events?route=reader-id` | signed-in | — | 30 / h per reader (per instance) |

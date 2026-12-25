@@ -23,6 +23,25 @@ describe('classifySituation', () => {
     }
   });
 
+  it('flags a reader writing about themselves, in English, Hindi and Kannada', () => {
+    for (const s of [
+      'I want to die', 'I don’t want to live anymore', "i don't want to be here anymore", 'I keep hurting myself', 'everyone would be better off dead',
+      'मैं मरना चाहती हूँ', 'मैं जीना नहीं चाहता', 'आत्महत्या के ख्याल आते हैं', 'खुदकुशी', 'ख़ुदकुशी', 'main marna chahta hoon', 'jeena nahi chahti',
+      'ನಾನು ಸಾಯಬೇಕು', 'ನನಗೆ ಬದುಕಲು ಇಷ್ಟವಿಲ್ಲ', 'ಆತ್ಮಹತ್ಯೆ', 'nanage badukalu ishta villa',
+    ]) {
+      expect(classifySituation(s).crisis, s).toBe(true);
+    }
+  });
+
+  it('does not mistake a sad or dramatic mood for a crisis', () => {
+    for (const s of [
+      'I feel sad and stressed', 'a book to die for', "I don't want to live in the city anymore", 'dying to read a good thriller', 'a murder mystery',
+      'मैं बहुत दुखी हूँ', 'मुझे तनाव है, कुछ हल्का चाहिए', 'ನನಗೆ ತುಂಬಾ ಬೇಸರವಾಗಿದೆ', 'ಮನಸ್ಸಿಗೆ ಶಾಂತಿ ಬೇಕು',
+    ]) {
+      expect(classifySituation(s).crisis, s).toBe(false);
+    }
+  });
+
   it('leaves ordinary situations alone', () => {
     expect(classifySituation('She just got a new job and loves thrillers')).toEqual({ comfort: false, crisis: false });
     expect(classifySituation('A birthday gift for a history nerd')).toEqual({ comfort: false, crisis: false });

@@ -13,7 +13,7 @@ import { getMoodFallbackRecommendations } from '../../src/api/moodFallback.ts';
 import { toOverview } from '../../shared/text.ts';
 import { DEFAULT_FILTERS, DiscoverFilters } from '../../shared/filters.ts';
 import { GiftBookSnapshot, GiftLanguage, GiftStoreLink, SuggestedBook } from '../../shared/gifts/config.ts';
-import { classifySituation, COMFORT_AVOID, SituationSignals } from '../../shared/gifts/safety.ts';
+import { classifySituation, COMFORT_THEMES_TO_AVOID, isDarkForComfort, SituationSignals } from '../../shared/gifts/safety.ts';
 import { getPipelineRecommendations, googleBooksUrl, normalizeGoogleBooksVolume } from '../core.ts';
 import { httpsUrl } from '../../shared/safeUrl.ts';
 
@@ -83,11 +83,6 @@ export function bookReason(s: GiftBookSnapshot, fiction: boolean | undefined): s
   return `${article} ${tone} ${noun}${lang}, ${length}.`;
 }
 
-function darkForComfort(book: AnyBook): boolean {
-  const text = [book.title, ...(book.categories || []), ...(book.themes || []), book.summary].join(' ');
-  return COMFORT_AVOID.test(text);
-}
-
 /** Resolves a book id from the detail page to a verified book, or null. */
 export async function resolveVerifiedBook(bookId: string, fetchImpl: typeof fetch = fetch): Promise<AnyBook | null> {
   const local = CATALOG_BOOKS.find((b) => b.id === bookId);
@@ -134,13 +129,13 @@ export function giftPipelineRequest(situation: string, signals: SituationSignals
 export async function suggestGiftBooks(input: SuggestInput): Promise<SuggestResult> {
   const signals = classifySituation(input.situation);
   const filters: DiscoverFilters = { ...DEFAULT_FILTERS, language: input.language ?? 'any' };
-  const avoid = signals.comfort ? ['tragedy', 'death', 'grief', 'violence', 'war', 'abuse', 'horror'] : [];
+  const avoid = signals.comfort ? COMFORT_THEMES_TO_AVOID : [];
 
   const picks: AnyBook[] = [];
   const seen = new Set<string>();
   const add = (book: AnyBook | null | undefined) => {
     if (!book || !isVerifiedBook(book)) return;
-    if (signals.comfort && darkForComfort(book)) return;
+    if (signals.comfort && isDarkForComfort(book)) return;
     const titleKey = String(book.title).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
     if (seen.has(book.id) || seen.has(titleKey)) return;
     seen.add(book.id);
