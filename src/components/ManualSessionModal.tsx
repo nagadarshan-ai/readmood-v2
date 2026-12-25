@@ -115,10 +115,10 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-6 space-y-5 text-[var(--color-ink)] shadow-[0_16px_32px_rgba(0,0,0,0.12)] max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden text-[var(--color-ink)] shadow-[0_16px_32px_rgba(0,0,0,0.12)]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--color-line)] pb-3">
+        <div className="shrink-0 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-6 pb-3">
           <div>
             <h3 className="font-serif text-lg font-bold text-[var(--color-ink)]">
               Log reading session
@@ -138,182 +138,184 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
         </div>
 
         {errorMessage && (
-          <div className="p-3 rounded-[8px] bg-[#D9593D]/10 border border-[#D9593D]/30 text-[#D9593D] text-xs">
+          <div className="shrink-0 mx-6 mt-4 p-3 rounded-[8px] bg-[#D9593D]/10 border border-[#D9593D]/30 text-[#D9593D] text-xs">
             {errorMessage}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <BeforeMoodField state={beforeMood} />
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+          {/* Only the fields scroll, so Save stays visible on short screens */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
+            <BeforeMoodField state={beforeMood} />
 
-          {/* Select Book from Shelves */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-              Book on shelf
-            </label>
-            {shelves.length === 0 ? (
-              <p className="text-xs text-[var(--color-muted)] italic p-3 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-paper)]">
-                You have no books on your shelves yet. Add a book from Discover to start logging.
-              </p>
-            ) : (
-              <select
-                value={selectedBookId}
-                onChange={(e) => setSelectedBookId(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] cursor-pointer"
-              >
-                {shelves.map((item) => {
-                  const b = catalog.find((c) => c.id === item.bookId);
-                  const title = b ? b.title : item.bookId;
-                  const authors = b ? b.authors.join(', ') : '';
-                  return (
-                    <option key={item.bookId} value={item.bookId}>
-                      {title} {authors ? `— by ${authors}` : ''} ({item.pagesRead}/{item.totalPages}p)
-                    </option>
-                  );
-                })}
-              </select>
-            )}
-          </div>
-
-          {/* Book Preview Card */}
-          {currentBook && currentShelfItem && (
-            <div className="flex items-center gap-3 p-3 rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)]">
-              <div className="shrink-0">
-                <BookCover
-                  title={currentBook.title}
-                  authors={currentBook.authors}
-                  coverBgColor={currentBook.coverBgColor}
-                  coverTextColor={currentBook.coverTextColor}
-                  coverAccentColor={currentBook.coverAccentColor}
-                  coverUrl={currentBook.coverUrl}
-                  isbn={currentBook.isbn}
-                  size="sm"
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
-                  {currentBook.title}
-                </p>
-                <p className="text-[11px] text-[var(--color-muted)] truncate">
-                  {currentBook.authors.join(', ')}
-                </p>
-                <p className="text-[11px] text-[var(--color-muted)] font-mono mt-0.5">
-                  Current: {currentShelfItem.pagesRead} of {currentShelfItem.totalPages} pages (
-                  {Math.round((currentShelfItem.pagesRead / currentShelfItem.totalPages) * 100)}%)
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Date & Duration Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Select Book from Shelves */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" /> Date of session
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                Book on shelf
               </label>
-              <input
-                type="date"
-                max={utcDay()}
-                value={sessionDate}
-                onChange={(e) => setSessionDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono cursor-pointer"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" /> Duration (minutes)
-              </label>
-              <div className="space-y-1">
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  step={5}
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono"
-                  required
-                />
-                <div className="flex gap-1.5">
-                  {[15, 30, 45, 60].map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setDurationMinutes(mins)}
-                      className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] border cursor-pointer ${
-                        durationMinutes === mins
-                          ? 'bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)]'
-                          : 'border-[var(--color-line)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
-                      }`}
-                    >
-                      {mins}m
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Pages Read in Session */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5" /> Pages read in this session
-              </label>
-              {currentShelfItem && (
-                <span className="text-[11px] text-[var(--color-muted)] font-mono">
-                  Advances to p. {calculatedNewPage} ({Math.round((calculatedNewPage / currentShelfItem.totalPages) * 100)}%)
-                </span>
+              {shelves.length === 0 ? (
+                <p className="text-xs text-[var(--color-muted)] italic p-3 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-paper)]">
+                  You have no books on your shelves yet. Add a book from Discover to start logging.
+                </p>
+              ) : (
+                <select
+                  value={selectedBookId}
+                  onChange={(e) => setSelectedBookId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] cursor-pointer"
+                >
+                  {shelves.map((item) => {
+                    const b = catalog.find((c) => c.id === item.bookId);
+                    const title = b ? b.title : item.bookId;
+                    const authors = b ? b.authors.join(', ') : '';
+                    return (
+                      <option key={item.bookId} value={item.bookId}>
+                        {title} {authors ? `— by ${authors}` : ''} ({item.pagesRead}/{item.totalPages}p)
+                      </option>
+                    );
+                  })}
+                </select>
               )}
             </div>
 
-            <input
-              type="number"
-              min={1}
-              max={currentShelfItem ? currentShelfItem.totalPages : 1000}
-              value={pagesRead}
-              onChange={(e) => setPagesRead(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono text-base font-bold"
-              required
-            />
+            {/* Book Preview Card */}
+            {currentBook && currentShelfItem && (
+              <div className="flex items-center gap-3 p-3 rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)]">
+                <div className="shrink-0">
+                  <BookCover
+                    title={currentBook.title}
+                    authors={currentBook.authors}
+                    coverBgColor={currentBook.coverBgColor}
+                    coverTextColor={currentBook.coverTextColor}
+                    coverAccentColor={currentBook.coverAccentColor}
+                    coverUrl={currentBook.coverUrl}
+                    isbn={currentBook.isbn}
+                    size="sm"
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                    {currentBook.title}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-muted)] truncate">
+                    {currentBook.authors.join(', ')}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-muted)] font-mono mt-0.5">
+                    Current: {currentShelfItem.pagesRead} of {currentShelfItem.totalPages} pages (
+                    {Math.round((currentShelfItem.pagesRead / currentShelfItem.totalPages) * 100)}%)
+                  </p>
+                </div>
+              </div>
+            )}
 
-            <div className="flex items-center gap-2 pt-0.5">
-              <span className="text-[11px] text-[var(--color-muted)]">Quick add:</span>
-              {[10, 20, 30, 50].map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => setPagesRead(count)}
-                  className={`text-xs font-mono px-2 py-0.5 rounded-[6px] border cursor-pointer ${
-                    pagesRead === count
-                      ? 'bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)]'
-                      : 'border-[var(--color-line)] text-[var(--color-ink)] bg-[var(--color-paper)] hover:bg-[var(--color-line)]/50'
-                  }`}
-                >
-                  +{count}p
-                </button>
-              ))}
+            {/* Date & Duration Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" /> Date of session
+                </label>
+                <input
+                  type="date"
+                  max={utcDay()}
+                  value={sessionDate}
+                  onChange={(e) => setSessionDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono cursor-pointer"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" /> Duration (minutes)
+                </label>
+                <div className="space-y-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={720}
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono"
+                    required
+                  />
+                  <div className="flex gap-1.5">
+                    {[15, 30, 45, 60].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setDurationMinutes(mins)}
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] border cursor-pointer ${
+                          durationMinutes === mins
+                            ? 'bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)]'
+                            : 'border-[var(--color-line)] text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pages Read in Session */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" /> Pages read in this session
+                </label>
+                {currentShelfItem && (
+                  <span className="text-[11px] text-[var(--color-muted)] font-mono">
+                    Advances to p. {calculatedNewPage} ({Math.round((calculatedNewPage / currentShelfItem.totalPages) * 100)}%)
+                  </span>
+                )}
+              </div>
+
+              <input
+                type="number"
+                min={1}
+                max={currentShelfItem ? currentShelfItem.totalPages : 1000}
+                value={pagesRead}
+                onChange={(e) => setPagesRead(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono text-base font-bold"
+                required
+              />
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <span className="text-[11px] text-[var(--color-muted)]">Quick add:</span>
+                {[10, 20, 30, 50].map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => setPagesRead(count)}
+                    className={`text-xs font-mono px-2 py-0.5 rounded-[6px] border cursor-pointer ${
+                      pagesRead === count
+                        ? 'bg-[var(--color-ink)] text-[var(--color-paper)] border-[var(--color-ink)]'
+                        : 'border-[var(--color-line)] text-[var(--color-ink)] bg-[var(--color-paper)] hover:bg-[var(--color-line)]/50'
+                    }`}
+                  >
+                    +{count}p
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Session Notes / Reflection */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" /> Session notes & memorable passages (optional)
+              </label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Key thoughts, quotes, chapter reflections..."
+                className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-muted)]/60 focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] resize-none"
+              />
             </div>
           </div>
 
-          {/* Session Notes / Reflection */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
-              <FileText className="w-3.5 h-3.5" /> Session notes & memorable passages (optional)
-            </label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Key thoughts, quotes, chapter reflections..."
-              className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] placeholder-[var(--color-muted)]/60 focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] resize-none"
-            />
-          </div>
-
           {/* Actions */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--color-line)]">
+          <div className="shrink-0 flex items-center justify-end gap-3 px-6 py-3 border-t border-[var(--color-line)]">
             <Button variant="ghost" size="sm" onClick={onClose} type="button">
               Cancel
             </Button>
