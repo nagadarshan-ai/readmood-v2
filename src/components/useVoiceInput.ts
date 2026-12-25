@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { transcribeRecording } from '../api/transcribe';
+import { transcribeRecording, wakeTranscriber } from '../api/transcribe';
+import { createPauseDetector } from './voicePause.ts';
 import { MAX_VOICE_SECONDS } from '../../shared/voice.ts';
 
 type VoiceStatus = 'idle' | 'starting' | 'listening' | 'transcribing';
 
 const RECORDING_TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 /** Plenty for speech, and keeps the upload small on a slow connection. */
-const BITS_PER_SECOND = 64_000;
+const BITS_PER_SECOND = 32_000;
+/** How often to check the countdown and whether the reader has paused. */
+const CHECK_MS = 100;
 
 const isSupported = () =>
   typeof MediaRecorder !== 'undefined' &&
@@ -22,7 +25,22 @@ function microphoneError(err: unknown): string {
   return 'We couldn’t start the microphone. Please try again, or type your mood.';
 }
 
-/** Records one clip and passes on what was said as text. `cancel` drops the clip without sending it. */
+/** A meter for how loud the microphone is right now: 0 is silence, 1 the loudest. */
+function levelMeter(stream: MediaStream) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  const samples = new Float32Array(analyser.fftSize);
+  context.createMediaStreamSource(stream).connect(analyser);
+  return {
+    read() {
+      analyser.getFloatTimeDomainData(samples);
+      return Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length);
+    },
+    close: () => void context.close(),
+  };
+}
+
+/** Records one clip, until `stop`, a pause or the time limit, and passes on what was said as text. `cancel` drops the clip without sending it. */
 export function useVoiceInput(onText: (text: string) => void) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [secondsLeft, setSecondsLeft] = useState(MAX_VOICE_SECONDS);
@@ -58,6 +76,7 @@ export function useVoiceInput(onText: (text: string) => void) {
     };
 
     setStatus('starting');
+    wakeTranscriber();
     let stream: MediaStream | undefined;
     const microphoneOff = () => stream?.getTracks().forEach((track) => track.stop());
     try {
@@ -72,14 +91,18 @@ export function useVoiceInput(onText: (text: string) => void) {
       recorder.ondataavailable = (e) => chunks.push(e.data);
 
       const endsAt = Date.now() + MAX_VOICE_SECONDS * 1000;
+      const meter = levelMeter(stream);
+      const hasPaused = createPauseDetector();
       const timer = setInterval(() => {
-        const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+        const now = Date.now();
+        const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
         setSecondsLeft(left);
-        if (left === 0) stop();
-      }, 250);
+        if (left === 0 || hasPaused(meter.read(), now)) stop();
+      }, CHECK_MS);
 
       recorder.onstop = async () => {
         clearInterval(timer);
+        meter.close();
         microphoneOff();
         if (signal.aborted) return;
         const recording = new Blob(chunks, { type: recorder.mimeType });

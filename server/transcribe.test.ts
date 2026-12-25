@@ -71,8 +71,13 @@ describe('POST /api/transcribe', () => {
     expect(sarvam).not.toHaveBeenCalled();
   });
 
+  it('wakes up on GET without calling Sarvam', async () => {
+    expect(await send(undefined, 'GET')).toEqual({ status: 200, json: { ready: true } });
+    expect(sarvam).not.toHaveBeenCalled();
+  });
+
   it('refuses other methods', async () => {
-    expect((await send(undefined, 'GET')).status).toBe(405);
+    expect((await send(undefined, 'DELETE')).status).toBe(405);
   });
 
   it('says so when no words were heard', async () => {

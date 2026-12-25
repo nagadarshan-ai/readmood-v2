@@ -1,12 +1,14 @@
 /**
- * POST /api/transcribe: turns a spoken mood into text with Sarvam's Saaras
+ * POST /api/transcribe turns a spoken mood into text with Sarvam's Saaras
  * (https://docs.sarvam.ai/api-reference/speech-to-text/transcribe).
  *
  * The body is the recording itself, sent as application/octet-stream because
  * that is the one binary type Vercel hands over as a Buffer. The recording is
  * passed on and never stored or logged, and neither is the text.
  *
- * Env: SARVAM_API_KEY. Without it the route answers 503.
+ * GET /api/transcribe wakes the function up before the recording arrives.
+ *
+ * Env: SARVAM_API_KEY. Without it POST answers 503.
  */
 import { errorSummary } from '../shared/redact.ts';
 import { MAX_VOICE_BYTES } from '../shared/voice.ts';
@@ -62,6 +64,12 @@ async function transcribe(audio: Buffer, type: string): Promise<string> {
 }
 
 export const transcribeHandler = apiRoute({
+  // Called when the reader presses Speak, so a sleeping function starts while they talk
+  // instead of after. The shared rate limit also opens the database connection.
+  GET: async (req, res) => {
+    await rateLimit({ key: `transcribe-ready:${clientIp(req)}`, limit: 60, windowSeconds: 600 });
+    return res.status(200).json({ ready: isSarvamConfigured() });
+  },
   POST: async (req, res) => {
     const audio = req.body;
     const type = Buffer.isBuffer(audio) && audio.length >= 12 ? audioType(audio) : null;
