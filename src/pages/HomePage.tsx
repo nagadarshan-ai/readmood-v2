@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRight, RotateCcw, Sparkles, WifiOff, RefreshCw, BookOpen, UserPlus, History, X, Gift } from 'lucide-react';
+import { ArrowRight, RotateCcw, Sparkles, WifiOff, RefreshCw, BookOpen, UserPlus, History, X, Gift, Mic, Square } from 'lucide-react';
 import { openGiftComposer } from '../gift/openGift';
 import {
   Book,
@@ -32,6 +32,7 @@ import {
 import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
 import { QuoteCarousel } from '../components/QuoteCarousel';
+import { useVoiceInput } from '../components/useVoiceInput';
 
 interface HomePageProps {
   userPreferences: UserPreferences;
@@ -114,6 +115,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, []);
   const [recentMoods, setRecentMoods] = useState<RecentMood[]>([]);
   const requestIdRef = useRef(0);
+  // Spoken moods land in the box, after anything already typed, for the reader to check before searching.
+  const voice = useVoiceInput((text) => setPrompt((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text)));
+  const isVoiceActive = voice.status !== 'idle';
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
@@ -130,6 +134,7 @@ export const HomePage: React.FC<HomePageProps> = ({
    * @param record  Save to recent moods (only for searches the reader started).
    */
   const fetchRecommendations = async (targetMood: string, isNextBatch = false, record = false) => {
+    voice.cancel(); // a mood chip or filter picked while speaking wins
     const cleanMood = targetMood.trim() || DEFAULT_MOOD;
     const requestId = ++requestIdRef.current;
     const activeFilters = filtersRef.current;
@@ -222,6 +227,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isVoiceActive) return;
     const queryToUse = prompt.trim() || DEFAULT_MOOD;
     if (!prompt.trim()) {
       setPrompt(DEFAULT_MOOD);
@@ -258,6 +264,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleClear = () => {
+    voice.cancel();
     setPrompt('');
     clearShownBookIds();
     setRecommendations([]);
@@ -379,7 +386,16 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           <div className="mt-3 pt-3 border-t border-[var(--color-line)]/60 flex items-center justify-between gap-3">
             <div>
-              {prompt && (
+              {isVoiceActive ? (
+                <button
+                  type="button"
+                  onClick={voice.cancel}
+                  className="inline-flex items-center gap-1 text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] cursor-pointer py-1 px-1.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+                >
+                  <X className="w-3 h-3" aria-hidden="true" />
+                  <span>Cancel</span>
+                </button>
+              ) : prompt && (
                 <button
                   type="button"
                   onClick={handleClear}
@@ -391,19 +407,61 @@ export const HomePage: React.FC<HomePageProps> = ({
               )}
             </div>
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              isLoading={isLoading}
-              onClick={(e) => handleSearchSubmit(e)}
-              aria-label="Discover books for this mood"
-              icon={<ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
-              iconPosition="right"
-            >
-              Discover
-            </Button>
+            <div className="flex items-center gap-2">
+              {voice.isSupported && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={voice.status === 'starting' || voice.status === 'transcribing'}
+                  onClick={voice.status === 'listening' ? voice.stop : voice.start}
+                  aria-label={voice.status === 'listening' ? 'Stop and turn my words into text' : 'Speak your mood'}
+                  icon={
+                    voice.status === 'listening' ? (
+                      <Square className="w-3.5 h-3.5 fill-[#B8472C] text-[#B8472C]" aria-hidden="true" />
+                    ) : (
+                      <Mic className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+                    )
+                  }
+                >
+                  {voice.status === 'listening' ? (
+                    <span className="tabular-nums">Stop 0:{String(voice.secondsLeft).padStart(2, '0')}</span>
+                  ) : (
+                    'Speak'
+                  )}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={isLoading}
+                disabled={isVoiceActive}
+                onClick={(e) => handleSearchSubmit(e)}
+                aria-label="Discover books for this mood"
+                icon={<ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
+                iconPosition="right"
+              >
+                Discover
+              </Button>
+            </div>
           </div>
+
+          {/* What the microphone is doing, and where the recording goes */}
+          <p role="status" className="text-xs text-[var(--color-muted)] leading-relaxed not-empty:mt-3">
+            {voice.status === 'starting'
+              ? 'Allow the microphone to speak your mood.'
+              : voice.status === 'listening'
+              ? 'Listening. Speak in Hindi, Kannada or English. Press Stop to send your voice to Sarvam AI, which turns it into text.'
+              : voice.status === 'transcribing'
+              ? 'Turning your words into text…'
+              : ''}
+          </p>
+          {voice.error && (
+            <p role="alert" className="mt-3 text-xs text-[#B8472C] leading-relaxed">
+              {voice.error}
+            </p>
+          )}
         </form>
 
         {/* Soft Mood Chips */}

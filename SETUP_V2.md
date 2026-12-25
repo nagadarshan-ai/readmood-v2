@@ -39,4 +39,9 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
   The moods readers type are sent to Sarvam.
 - **Not needed**: Cloud Storage, a custom domain, and the offline book-data pipeline (Neon and a storage bucket).
 
+## What Sarvam keeps
+
+Recordings made with the Speak button are sent to Sarvam, like the moods readers type. Sarvam keeps API data until you
+set a period: choose it in Sarvam under Settings → Workspace → Data policy.
+
 Never commit the service-account key file or put secret keys in this public repo.
