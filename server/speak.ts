@@ -15,8 +15,23 @@ import { clientIp, rateLimit } from './security.ts';
 const SPEECH_URL = 'https://api.sarvam.ai/text-to-speech';
 /** v3 rather than v4-flash: its voices speak every language, while each v4-flash voice is made for one or two. */
 const MODEL = 'bulbul:v3';
-/** One voice for Hindi, Kannada and English. */
-const VOICE = 'ishita';
+/**
+ * A woman's voice for each language. Except for Hindi, these are ones Sarvam recommends for it
+ * (https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/bulbul-v3-best-practices).
+ */
+const VOICES: Record<SpeechLanguage, string> = {
+  'en-IN': 'ishita',
+  'hi-IN': 'ishita', // the same voice as English and Kannada
+  'kn-IN': 'ishita',
+  'ta-IN': 'ishita',
+  'te-IN': 'neha',
+  'ml-IN': 'pooja',
+  'bn-IN': 'roopa',
+  'pa-IN': 'roopa',
+  'mr-IN': 'priya',
+  'gu-IN': 'priya',
+  'od-IN': 'ritu',
+};
 /** A little slower than normal speech, for a calm reading. */
 const PACE = 0.9;
 const TIMEOUT_MS = 20_000;
@@ -24,6 +39,8 @@ const TIMEOUT_MS = 20_000;
 const BodySchema = z.object({
   title: z.string().trim().min(1).max(MAX_SPOKEN_TITLE),
   reason: z.string().trim().min(1).max(MAX_SPOKEN_REASON),
+  /** The reason's `lang` code, when it isn't English. */
+  lang: z.string().max(10).optional(),
 });
 
 const unavailable = () => new HttpError(503, 'Listening isn’t available right now. Please try again later.', 'speech_unavailable');
@@ -38,7 +55,7 @@ async function speak(text: string, language: SpeechLanguage): Promise<Buffer> {
         text,
         language_code: language,
         model: MODEL,
-        speaker: VOICE,
+        speaker: VOICES[language],
         pace: PACE,
         output_audio_codec: 'mp3',
         enable_preprocessing: true, // reads numbers and mixed scripts properly
@@ -66,10 +83,10 @@ async function speak(text: string, language: SpeechLanguage): Promise<Buffer> {
 
 export const speakHandler = apiRoute({
   POST: async (req, res) => {
-    const { title, reason } = BodySchema.parse(readJsonBody(req));
-    const language = speechLanguage(reason);
+    const { title, reason, lang } = BodySchema.parse(readJsonBody(req));
+    const language = speechLanguage(reason, lang);
     if (!language) {
-      throw new HttpError(422, 'We can read aloud only Hindi, Kannada and English for now.', 'unsupported_language');
+      throw new HttpError(422, 'We can’t read this language aloud yet.', 'unsupported_language');
     }
     if (!isSarvamConfigured()) throw unavailable();
     // Every reading costs Sarvam credits: per-IP cap, shared across instances.

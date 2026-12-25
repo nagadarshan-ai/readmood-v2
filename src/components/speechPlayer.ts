@@ -63,7 +63,7 @@ export function stopSpeech(key?: string): void {
 }
 
 /** Call from a tap, or browsers may refuse to play. */
-export async function playSpeech(title: string, reason: string): Promise<void> {
+export async function playSpeech(title: string, reason: string, lang?: string): Promise<void> {
   stopSpeech();
   const { signal } = (request = new AbortController());
   const key = speechKey(title, reason);
@@ -74,7 +74,7 @@ export async function playSpeech(title: string, reason: string): Promise<void> {
     if (!url) {
       audio.src = SILENCE;
       audio.play().catch(() => {});
-      const speech = await fetchSpeech(title, reason, signal);
+      const speech = await fetchSpeech(title, reason, lang, signal);
       if (signal.aborted) return;
       url = keep(key, speech);
     }

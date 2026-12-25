@@ -186,7 +186,9 @@ export const BookCard: React.FC<BookCardProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#B8432A] mb-1">
                   <Sparkles className="w-3.5 h-3.5 text-[#B8432A] shrink-0" aria-hidden="true" />
                   <span>Why this matches you:</span>
-                  {reason && canSpeak(book.title, reason) && <ListenButton title={book.title} reason={reason} />}
+                  {reason && canSpeak(book.title, reason, reasonLang) && (
+                    <ListenButton title={book.title} reason={reason} lang={reasonLang} />
+                  )}
                 </div>
                 {moodMemoryNote && (
                   <p className="text-xs text-[var(--color-ink)] leading-relaxed font-sans mb-1">

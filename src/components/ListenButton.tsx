@@ -3,7 +3,7 @@ import { Square, Volume2 } from 'lucide-react';
 import { playSpeech, speechKey, stopSpeech, useSpeech } from './speechPlayer';
 
 /** Reads a book's title and reason aloud. Tapping again, while it loads or plays, stops it. */
-export const ListenButton: React.FC<{ title: string; reason: string }> = ({ title, reason }) => {
+export const ListenButton: React.FC<{ title: string; reason: string; lang?: string }> = ({ title, reason, lang }) => {
   const key = speechKey(title, reason);
   const { status, error } = useSpeech(key);
   const isActive = status !== 'idle';
@@ -18,7 +18,7 @@ export const ListenButton: React.FC<{ title: string; reason: string }> = ({ titl
         onClick={(e) => {
           e.stopPropagation(); // the card behind opens the book
           if (isActive) stopSpeech(key);
-          else void playSpeech(title, reason);
+          else void playSpeech(title, reason, lang);
         }}
         aria-label={isActive ? `Stop reading about ${title}` : `Listen to why ${title} fits`}
         aria-busy={status === 'loading' || undefined}
