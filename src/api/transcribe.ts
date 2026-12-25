@@ -2,6 +2,11 @@ import { readJson } from './http';
 
 const TIMEOUT_MS = 25_000;
 
+/** Starts the server while the reader is still talking, so their words come back sooner. */
+export function wakeTranscriber(): void {
+  fetch('/api/transcribe').catch(() => {}); // only a head start: the recording is sent either way
+}
+
 /** What was said in a recording, as text. Rejects with a message that can be shown to the reader. */
 export async function transcribeRecording(recording: Blob, signal: AbortSignal): Promise<string> {
   let res: Response;

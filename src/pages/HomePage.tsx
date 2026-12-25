@@ -452,7 +452,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {voice.status === 'starting'
               ? 'Allow the microphone to speak your mood.'
               : voice.status === 'listening'
-              ? 'Listening. Speak in Hindi, Kannada or English. Press Stop to send your voice to Sarvam AI, which turns it into text.'
+              ? 'Listening. Speak in Hindi, Kannada or English. When you pause or press Stop, your voice goes to Sarvam AI, which turns it into text.'
               : voice.status === 'transcribing'
               ? 'Turning your words into text…'
               : ''}

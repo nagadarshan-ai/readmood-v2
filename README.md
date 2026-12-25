@@ -91,6 +91,8 @@ npm test           # unit tests
 npm run lint       # tsc --noEmit
 ```
 
+The API runs in Vercel's Mumbai region (`regions` in `vercel.json`), next to Sarvam's servers.
+
 The offline book data platform is documented in [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md).
 
 ### Environment variables (Vercel → Project → Settings → Environment Variables)
