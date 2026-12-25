@@ -48,9 +48,24 @@ describe('speechLanguage', () => {
     [HINDI.reason, 'hi-IN'],
     ['ಕುವೆಂಪು ಅವರ Malegalalli Madumagalu ಮನಸ್ಸಿಗೆ ಹತ್ತಿರವಾಗುವ ಕಾದಂಬರಿ.', 'kn-IN'],
     ['ಮೂಕಜ್ಜಿಯ ಕನಸುಗಳು is a quiet novel for a reflective evening.', 'en-IN'],
-    ['மனதை அமைதிப்படுத்தும் கதை.', null],
+    ['மனதை அமைதிப்படுத்தும் கதை.', 'ta-IN'],
+    ['మనసుకు ప్రశాంతతనిచ్చే కథ.', 'te-IN'],
+    ['മനസ്സിന് ശാന്തി നൽകുന്ന കഥ.', 'ml-IN'],
+    ['মন শান্ত করার মতো একটি গল্প।', 'bn-IN'],
+    ['મનને શાંત કરતી વાર્તા.', 'gu-IN'],
+    ['ਮਨ ਨੂੰ ਸ਼ਾਂਤ ਕਰਨ ਵਾਲੀ ਕਹਾਣੀ।', 'pa-IN'],
+    ['ମନକୁ ଶାନ୍ତ କରୁଥିବା କାହାଣୀ।', 'od-IN'],
+    ['ذہن کو سکون دینے والی کہانی۔', null],
     ['1984!', null],
   ])('%s → %s', (text, language) => expect(speechLanguage(text)).toBe(language));
+
+  it.each([
+    ['मनाला शांत करणारी गोष्ट.', 'mr', 'mr-IN'],
+    [HINDI.reason, 'hi', 'hi-IN'],
+    ['मनलाई शान्त पार्ने कथा।', 'ne', null],
+    ['মন শান্ত কৰা এটা কাহিনী।', 'as', null],
+    [ENGLISH.reason, 'mr', 'en-IN'], // an English reason naming a Marathi book
+  ])('%s, marked %s → %s', (text, lang, language) => expect(speechLanguage(text, lang)).toBe(language));
 });
 
 describe('POST /api/speak', () => {
@@ -75,16 +90,17 @@ describe('POST /api/speak', () => {
   it.each([
     [KANNADA, 'kn-IN'],
     [HINDI, 'hi-IN'],
-  ])('reads a reason in the language it is written in', async (body, language) => {
+    [{ title: 'श्यामची आई', reason: 'मनाला शांत करणारी गोष्ट.', lang: 'mr' }, 'mr-IN', 'priya'],
+  ])('reads a reason in the language it is written in', async (body, language, speaker = 'ishita') => {
     await send(body);
-    expect(sent()).toMatchObject({ language_code: language, speaker: 'ishita' });
+    expect(sent()).toMatchObject({ language_code: language, speaker });
   });
 
   it.each([
     ['nothing', undefined, 400],
     ['no title', { reason: ENGLISH.reason }, 400],
     ['a reason that is too long', { ...ENGLISH, reason: 'a'.repeat(MAX_SPOKEN_REASON + 1) }, 400],
-    ['a language we do not read', { ...ENGLISH, reason: 'மனதை அமைதிப்படுத்தும் கதை.' }, 422],
+    ['a language Bulbul does not speak', { title: 'मुनामदन', reason: 'मनलाई शान्त पार्ने कथा।', lang: 'ne' }, 422],
   ])('refuses %s without calling Sarvam', async (_name, body, status) => {
     expect((await send(body)).status).toBe(status);
     expect(sarvam).not.toHaveBeenCalled();

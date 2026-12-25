@@ -31,7 +31,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.11 | Recent moods row | Shows your last moods; tapping one re-runs it | — |
 | 1.12 | Quote carousel | Quotes rotate; hidden when Sarvam is off | — |
 | 1.13 | Signed out | Discover works; Library / Insights ask you to sign in | — |
-| 1.14 | "Listen" on a result, then again to stop | The title and reason are read aloud in the reason's language; only one book at a time; a replay makes no new request | `server/speak.test.ts` (server) |
+| 1.14 | "Listen" on a result, then again to stop | The title and reason are read aloud in the reason's language (English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu; no button for others); only one book at a time; a replay makes no new request | `server/speak.test.ts` (server) |
 
 ## 2. Book details and prices
 
