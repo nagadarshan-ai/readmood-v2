@@ -46,6 +46,7 @@ Every `/api` function is wrapped by `guarded()`:
 | `POST /api/recommendations/pipeline` | public (token only for personalisation) | zod: fields trimmed and capped | 60 / 10 min per IP |
 | `POST /api/transcribe` | public | size, and the first bytes must be a WebM, Ogg or MP4 recording | 30 / 10 min per IP |
 | `GET /api/transcribe` (wakes the function) | public | — | 60 / 10 min per IP |
+| `POST /api/speak` | public | zod: title and reason length; Hindi, Kannada or English only | 20 / 10 min per IP |
 | `POST /api/quotes` | public | zod | 30 / 10 min per IP |
 | `POST /api/events` | signed-in (others ignored) | zod | 300 / h per reader (per instance) |
 | `GET /api/events?route=reader-id` | signed-in | — | 30 / h per reader (per instance) |

@@ -35,13 +35,14 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
 - **Vercel Hobby plan**: free within its monthly limits; the nightly job runs once a day, which Hobby allows.
 - **Sarvam key**: create it at https://indus.sarvam.ai/key-management. New accounts get ₹100 of free credits,
   which don't expire. After that you buy credits. Each new mood search uses a little credit; repeated
-  searches are cached for 30 minutes. Without a key or credits, the app has only its own catalogue, which is empty until the new dataset is added.
+  searches are cached for 30 minutes. Each new reason read aloud costs about ₹0.60 (₹3 per 1,000 characters). Without a key or credits, the app has only its own catalogue, which is empty until the new dataset is added.
   The moods readers type are sent to Sarvam.
 - **Not needed**: Cloud Storage, a custom domain, and the offline book-data pipeline (Neon and a storage bucket).
 
 ## What Sarvam keeps
 
-Recordings made with the Speak button are sent to Sarvam, like the moods readers type. Sarvam keeps API data until you
+Recordings made with the Speak button are sent to Sarvam, like the moods readers type. The Listen button sends the
+book's title and the reason shown. Sarvam keeps API data until you
 set a period: choose it in Sarvam under Settings → Workspace → Data policy.
 
 Never commit the service-account key file or put secret keys in this public repo.
