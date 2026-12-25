@@ -206,7 +206,8 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
     id: `ol_${keyId}`,
     title,
     authors,
-    language: language && languages.includes(language.name) ? language.name : languages[0],
+    // Open Library lists a work's languages in no useful order, so call it English when it can be read in English.
+    language: [language?.name, 'English' as const].find((name) => name && languages.includes(name)) ?? languages[0],
     availableLanguages: languages,
     categories,
     fiction: looksLikeFiction(categories, title),
@@ -427,7 +428,7 @@ async function findInOpenLibrary(pick: BookPick, { filters, deadline }: Search):
 const libraryLatin = (title: string) =>
   title.toLowerCase().replace(/oo/g, 'u').replace(/ee/g, 'i').replace(/aa/g, 'a').replace(/zh/g, 'l').replace(/w/g, 'v');
 
-/** Everything Open Library lists in a language under any of the picks' titles: one request for all of them. */
+/** What Open Library lists in a language under the picks' titles. */
 async function docsForPicks(picks: BookPick[], language: Language, deadline: number): Promise<any[]> {
   const titles = picks
     .flatMap((pick) => asNamedBook(pick).titles.flatMap((t) => [...new Set([t, libraryLatin(t)])]))
@@ -435,8 +436,11 @@ async function docsForPicks(picks: BookPick[], language: Language, deadline: num
     .filter(Boolean);
   if (titles.length === 0) return [];
   const query = `${inOpenLibrary(language)} AND (${titles.map((t) => `title:(${t})`).join(' OR ')})`;
-  return openLibraryDocs(`q=${encodeURIComponent(query)}&limit=100&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`, deadline);
+  return openLibraryDocs(`q=${encodeURIComponent(query)}&limit=40&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`, deadline);
 }
+
+/** Picks looked up in one request. All twelve at once can take over 8 seconds; two take about 2. */
+const PICKS_PER_REQUEST = 2;
 
 const recommendation = (book: any, matchLabel: string, reason: string) => ({
   book,
@@ -465,16 +469,20 @@ async function firstMatch(...lookups: (() => Promise<any | null>)[]): Promise<an
 async function checkedPicks(search: Search): Promise<any[]> {
   const picks = await askForPicks(search);
   const { language, filters, deadline } = search;
-  const listed = language && docsForPicks(picks, language, deadline);
-  listed?.catch(() => {}); // each pick reports it below
+  const listed = language
+    ? Array.from({ length: Math.ceil(picks.length / PICKS_PER_REQUEST) }, (_, i) =>
+        docsForPicks(picks.slice(i * PICKS_PER_REQUEST, (i + 1) * PICKS_PER_REQUEST), language, deadline)
+      )
+    : [];
+  listed.forEach((docs) => docs.catch(() => {})); // each pick reports it below
   const checks = await Promise.allSettled(
-    picks.map((pick) => {
+    picks.map((pick, i) => {
       const inGoogle = async () => {
         const book = await findInGoogleBooks(pick, search);
         return book && recommendation(book, 'Strong match', pick.reason);
       };
       const inOpenLibraryToo = async () => {
-        const book = listed ? matchDoc(pick, await listed, filters, language) : await findInOpenLibrary(pick, search);
+        const book = language ? matchDoc(pick, await listed[Math.floor(i / PICKS_PER_REQUEST)], filters, language) : await findInOpenLibrary(pick, search);
         return book && recommendation(book, 'Good match', pick.reason);
       };
       // Open Library has far more Indian-language books and answers for all the picks at once.
@@ -487,7 +495,7 @@ async function checkedPicks(search: Search): Promise<any[]> {
 }
 
 const SHELF_TTL_MS = 6 * 60 * 60_000;
-const shelfCache = new Map<string, { books: any[]; timestamp: number }>();
+const shelfCache = new Map<string, { docs: any[]; timestamp: number }>();
 
 const LITERATURE = 'subject:(fiction OR stories OR novel OR poetry OR drama OR literature)';
 const SHELF_SIZE = 60;
@@ -500,20 +508,18 @@ const SMALL_SHELF = 20;
  */
 async function languageShelf(language: Language, deadline: number): Promise<any[]> {
   const cached = shelfCache.get(language.name);
-  if (cached && Date.now() - cached.timestamp < SHELF_TTL_MS) return cached.books;
+  if (cached && Date.now() - cached.timestamp < SHELF_TTL_MS) return cached.docs;
   const list = (query: string) =>
-    openLibraryDocs(`q=${encodeURIComponent(query)}&sort=readinglog&limit=100&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`, deadline);
+    openLibraryDocs(`q=${encodeURIComponent(query)}&sort=readinglog&limit=100&fields=${OPEN_LIBRARY_FIELDS}`, deadline);
   let docs = await list(`${inOpenLibrary(language)} AND ${LITERATURE}`);
   if (docs.length < SMALL_SHELF) docs = [...docs, ...(await list(inOpenLibrary(language)))];
 
   const byKey = new Map(docs.filter((d) => Array.isArray(d?.author_name) && /^\/works\/OL\d+W$/.test(d?.key)).map((d) => [d.key, d]));
   const isLocal = (d: any) => Array.isArray(d.language) && d.language.length <= 2;
   const all = [...byKey.values()];
-  const books = [...all.filter(isLocal), ...all.filter((d) => !isLocal(d))]
-    .slice(0, SHELF_SIZE)
-    .map((d) => normalizeOpenLibraryDoc(d, language));
-  shelfCache.set(language.name, { books, timestamp: Date.now() });
-  return books;
+  const shelf = [...all.filter(isLocal), ...all.filter((d) => !isLocal(d))].slice(0, SHELF_SIZE);
+  shelfCache.set(language.name, { docs: shelf, timestamp: Date.now() });
+  return shelf;
 }
 
 /**
@@ -521,7 +527,7 @@ async function languageShelf(language: Language, deadline: number): Promise<any[
  * chooses for the mood from books a catalogue really lists in that language.
  */
 async function picksFromShelf(search: Search, language: Language): Promise<any[]> {
-  const shelf = (await languageShelf(language, search.deadline)).filter(
+  const shelf = (await languageShelf(language, search.deadline)).map((doc) => normalizeOpenLibraryDoc(doc, language)).filter(
     (book) => matchesFilters(book, search.filters) && !search.shownBookIds.includes(book.id)
   );
   if (shelf.length === 0) return [];
@@ -537,26 +543,61 @@ Choose up to 8 that suit this mood. Leave out any book you can't judge from what
 For each, give its number and one concise sentence in ${search.reasonsIn} explaining how it fits this mood.
 Return ONLY compact JSON: {"books": [{"number": 1, "reason": "..."}]}`;
 
-  const chosen = (await askSarvam(prompt, { name: 'shelf_picks', schema: SHELF_SCHEMA, timeoutMs: chatTimeout(search.deadline, 2_000) }))?.books;
+  const chosen = (await askSarvam(prompt, { name: 'shelf_picks', schema: SHELF_SCHEMA, timeoutMs: chatTimeout(search.deadline, 5_000) }))?.books;
   if (!Array.isArray(chosen)) throw picksUnavailable();
-  return chosen.slice(0, 8).flatMap((c: any) => {
+  const recs = chosen.slice(0, 8).flatMap((c: any) => {
     const book = shelf[Number(c?.number) - 1];
     const reason = String(c?.reason || '').trim();
     return book && reason ? [recommendation(book, 'Good match', reason)] : [];
   });
+  return inTheirEditions(recs, language, search.deadline);
 }
 
-/** Translates English reasons in one request. They stay in English if that fails or time is short. */
-async function translateReasons(recs: any[], language: Language, deadline: number): Promise<any[] | null> {
-  const timeLeft = deadline - Date.now();
-  if (recs.length === 0 || timeLeft < 1_500) return null;
-  const lines = recs.map((r) => r.reason.replace(/\s+/g, ' ')).join('\n');
-  const translated = (await translateWithSarvam(lines, 'en-IN', language.sarvamCode, Math.min(4_000, timeLeft)))
-    ?.split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (translated?.length !== recs.length) return null;
-  return recs.map((r, i) => ({ ...r, reason: translated[i], whyItFits: [translated[i]] }));
+/**
+ * Shows translated books under their title in the language asked for. Open Library
+ * is slow to send editions for a whole shelf, so only the chosen books are looked up.
+ */
+async function inTheirEditions(recs: any[], language: Language, deadline: number): Promise<any[]> {
+  const translated = recs.filter((r) => r.book.availableLanguages.length > 1).map((r) => r.book.id.replace('ol_', '/works/'));
+  if (translated.length === 0) return recs;
+  const query = `${inOpenLibrary(language)} AND key:(${translated.map((key) => `"${key}"`).join(' OR ')})`;
+  const docs = await openLibraryDocs(
+    `q=${encodeURIComponent(query)}&limit=${translated.length}&fields=${OPEN_LIBRARY_FIELDS},${EDITION_FIELDS}`,
+    Math.min(deadline, Date.now() + 4_000)
+  ).catch(() => []); // the work's own title will do
+  const books = new Map(docs.map((doc) => normalizeOpenLibraryDoc(doc, language)).filter(Boolean).map((book) => [book.id, book]));
+  return recs.map((r) => ({ ...r, book: books.get(r.book.id) ?? r.book }));
+}
+
+const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;
+
+/**
+ * Every reason in its book's language, so that a Kannada book is explained, and
+ * read aloud by the Listen button, in Kannada. Reasons still in English (any book
+ * in a general search, or a language 105B doesn't write) are translated, one
+ * request per language; they stay in English if that fails or time is short.
+ */
+async function localizeReasons(recs: any[], deadline: number): Promise<any[]> {
+  const translated = new Map<any, string>();
+  await Promise.all(
+    [...new Set(recs.map((r) => r.book.language))].map(async (name) => {
+      const language = name === 'English' ? undefined : getLanguage(name);
+      const english = recs.filter((r) => r.book.language === name && !OTHER_SCRIPT.test(r.reason));
+      const timeLeft = deadline - Date.now();
+      if (!language || english.length === 0 || timeLeft < 1_500) return;
+      const text = english.map((r) => r.reason.replace(/\s+/g, ' ')).join('\n');
+      const lines = (await translateWithSarvam(text, 'en-IN', language.sarvamCode, Math.min(4_000, timeLeft)))
+        ?.split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (lines && lines.length === english.length) english.forEach((r, i) => translated.set(r, lines[i]));
+    })
+  );
+  return recs.map((r) => {
+    const reason = translated.get(r) ?? r.reason;
+    const language = getLanguage(r.book.language);
+    return language && OTHER_SCRIPT.test(reason) ? { ...r, reason, whyItFits: [reason], reasonLang: language.code } : r;
+  });
 }
 
 /** The Indian language to find books in: the filter's, or with no filter the one the request asks for. */
@@ -581,13 +622,10 @@ export async function pickAndVerify12Books(
   const deadline = Date.now() + ANSWER_MS;
   const name = searchLanguage(userRequest, filters);
   const language = name && getLanguage(name);
-  // Reasons follow the reader: the filter's language, or the one they wrote in.
-  const writesLocally = /(?!\p{Script=Latin})\p{L}/u.test(userRequest);
-  const reasonsLocal = Boolean(language) && localReasons && (filters.language !== 'any' || writesLocally);
 
   // 105B doesn't read every language, so a mood typed in one of the others goes to it in English.
   let mood = userRequest;
-  if (language && !language.chat && writesLocally) {
+  if (language && !language.chat && OTHER_SCRIPT.test(mood)) {
     mood = (await translateWithSarvam(mood, language.sarvamCode, 'en-IN', 3_000)) ?? mood;
   }
   const search: Search = {
@@ -596,7 +634,7 @@ export async function pickAndVerify12Books(
     shownBookIds,
     filters: language ? { ...filters, language: language.name } : filters,
     language,
-    reasonsIn: reasonsLocal && language?.chat ? `${language.name}, in its own script` : 'English',
+    reasonsIn: localReasons && language?.chat ? `${language.name}, in its own script` : 'English',
     deadline,
   };
 
@@ -617,9 +655,7 @@ export async function pickAndVerify12Books(
   }
   const recs = results.slice(0, 12);
 
-  if (!language || !reasonsLocal) return recs;
-  const local = language.chat ? recs : await translateReasons(recs, language, deadline);
-  return local?.map((r) => ({ ...r, reasonLang: language.code })) ?? recs;
+  return localReasons ? localizeReasons(recs, deadline) : recs;
 }
 
 // ----------------------------------------------------

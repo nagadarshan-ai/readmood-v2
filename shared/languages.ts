@@ -3,8 +3,7 @@
  * the Eighth Schedule. Filters, gifts, analytics and the API all read this list.
  *
  * Mirrors config/languages.yaml (names, codes, script direction) for the app,
- * which can't ship YAML; languages.test.ts fails if the two drift. The names are
- * also hard-coded in firestore.rules (rulesSync.test.ts).
+ * which can't ship YAML; languages.test.ts fails if the two drift.
  */
 
 interface LanguageInfo {
@@ -50,6 +49,14 @@ export type LanguageName = (typeof LANGUAGES)[number]['name'];
 export type Language = LanguageInfo & { name: LanguageName };
 
 export const LANGUAGE_NAMES: readonly LanguageName[] = LANGUAGES.map((l) => l.name);
+
+/**
+ * The languages firestore.rules accepts in a reader's saved data. The language
+ * filter for any other is kept on the device (forAccount in filters.ts), and a
+ * reading session records it as 'Other'. Adding one here means changing and
+ * publishing the rules first.
+ */
+export const ACCOUNT_LANGUAGES = ['English', 'Hindi', 'Kannada', 'Tamil'] as const satisfies readonly LanguageName[];
 
 const BY_NAME = new Map<string, Language>(LANGUAGES.map((l) => [l.name, l]));
 const BY_SOURCE_CODE = new Map<string, LanguageName>(LANGUAGES.flatMap((l) => l.sourceCodes.map((c) => [c, l.name] as const)));

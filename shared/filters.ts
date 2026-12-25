@@ -3,7 +3,7 @@
  * book is judged the same way everywhere.
  */
 
-import { LANGUAGES, LanguageName, languageLabel } from './languages.ts';
+import { ACCOUNT_LANGUAGES, LANGUAGES, LanguageName, languageLabel } from './languages.ts';
 
 export type FilterLanguage = 'any' | LanguageName;
 export type FilterLength = 'any' | 'short' | 'medium' | 'long';
@@ -49,6 +49,17 @@ export function sanitizeFilters(input: unknown): DiscoverFilters {
     length: pick(raw.length, LENGTH_OPTIONS.map((o) => o.value), 'any'),
     kind: pick(raw.kind, KIND_OPTIONS.map((o) => o.value), 'any'),
   };
+}
+
+const isAccountLanguage = (language: unknown) => language === 'any' || (ACCOUNT_LANGUAGES as readonly unknown[]).includes(language);
+
+/** What the account can hold: a language the rules don't accept is saved as "any". */
+export const forAccount = (f: DiscoverFilters): DiscoverFilters => (isAccountLanguage(f.language) ? f : { ...f, language: 'any' });
+
+/** The account's filters, keeping a language that only this device holds. */
+export function mergeAccountFilters(remote: unknown, local: unknown): DiscoverFilters {
+  const [account, device] = [sanitizeFilters(remote), sanitizeFilters(local)];
+  return account.language === 'any' && !isAccountLanguage(device.language) ? { ...account, language: device.language } : account;
 }
 
 /** Stable key for caches. */

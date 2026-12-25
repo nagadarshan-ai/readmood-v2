@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LANGUAGE_OPTIONS } from '../filters.ts';
+import { ACCOUNT_LANGUAGES } from '../languages.ts';
 import { MOOD_IDS } from './moods.ts';
 import { GENRES, PAGE_BUCKETS, SESSION_LANGUAGES } from './attributes.ts';
 
@@ -26,7 +26,7 @@ describe('firestore.rules matches the Mood Memory config', () => {
     expect(listAfter(/a\.language in \[([^\]]+)\]/)).toEqual([...SESSION_LANGUAGES]);
   });
   it('Discover language filter', () => {
-    expect(listAfter(/'language', 'any'\) in \[([^\]]+)\]/)).toEqual(LANGUAGE_OPTIONS.map((o) => o.value));
+    expect(listAfter(/'language', 'any'\) in \[([^\]]+)\]/)).toEqual(['any', ...ACCOUNT_LANGUAGES]);
   });
   it('page buckets', () => {
     expect(listAfter(/a\.pageBucket in \[([^\]]+)\]/)).toEqual([...PAGE_BUCKETS]);

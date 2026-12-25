@@ -18,8 +18,7 @@ service cloud.firestore {
 
     // ---- Mood Memory -------------------------------------------------------
     // Keep in sync with shared/moodMemory/moods.ts (MOOD_IDS) and
-    // shared/moodMemory/attributes.ts (SESSION_LANGUAGES, PAGE_BUCKETS, GENRES) and
-    // shared/languages.ts (LANGUAGE_NAMES).
+    // shared/moodMemory/attributes.ts (SESSION_LANGUAGES, PAGE_BUCKETS, GENRES).
 
     function isMoodId(v) {
       return v in ['stressed', 'anxious', 'sad', 'tired', 'bored', 'calm', 'content', 'inspired'];
@@ -33,10 +32,7 @@ service cloud.firestore {
       return a is map
         && a.keys().hasOnly(['language', 'fiction', 'pageBucket', 'genre'])
         && a.keys().hasAll(['language', 'fiction', 'pageBucket', 'genre'])
-        && a.language in ['English', 'Assamese', 'Bengali', 'Bodo', 'Dogri', 'Gujarati', 'Hindi',
-                          'Kannada', 'Kashmiri', 'Konkani', 'Maithili', 'Malayalam', 'Manipuri', 'Marathi',
-                          'Nepali', 'Odia', 'Punjabi', 'Sanskrit', 'Santali', 'Sindhi', 'Tamil',
-                          'Telugu', 'Urdu', 'Other']
+        && a.language in ['English', 'Hindi', 'Kannada', 'Tamil', 'Other']
         && a.fiction is bool
         && a.pageBucket in ['short', 'medium', 'long']
         && a.genre in ['Self-help', 'Poetry', 'Mythology', 'Romance', 'Mystery & Thriller',
@@ -49,11 +45,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['filters', 'lastMood', 'lastMoodAt', 'updatedAt'])
         && (!('filters' in d) || (d.filters is map
               && d.filters.keys().hasOnly(['language', 'length', 'kind'])
-              && d.filters.get('language', 'any') in [
-                    'any', 'English', 'Assamese', 'Bengali', 'Bodo', 'Dogri', 'Gujarati',
-                    'Hindi', 'Kannada', 'Kashmiri', 'Konkani', 'Maithili', 'Malayalam', 'Manipuri',
-                    'Marathi', 'Nepali', 'Odia', 'Punjabi', 'Sanskrit', 'Santali', 'Sindhi',
-                    'Tamil', 'Telugu', 'Urdu']
+              && d.filters.get('language', 'any') in ['any', 'English', 'Hindi', 'Kannada', 'Tamil']
               && d.filters.get('length', 'any') in ['any', 'short', 'medium', 'long']
               && d.filters.get('kind', 'any') in ['any', 'fiction', 'nonfiction']))
         && (!('lastMood' in d) || d.lastMood == null || isMoodId(d.lastMood))

@@ -39,8 +39,6 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
   The moods readers type are sent to Sarvam.
   Searches in the 12 Indian languages that 105B doesn't write also use Sarvam Translate (₹2 per 1,000
   characters, so roughly ₹1-2 a search). 105B's own share is a small fraction of a rupee.
-- **After a change to `firestore.rules`** (such as the language list): publish it again as in step 4, before the
-  new code goes live. Until then Firestore refuses to save filters and reading sessions in the new languages.
 - **Not needed**: Cloud Storage, a custom domain, and the offline book-data pipeline (Neon and a storage bucket).
 
 ## What Sarvam keeps

@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanguageName } from '../shared/languages.ts';
+import { speechLanguage } from '../shared/speech.ts';
 import { TEST_BOOKS } from '../tests/fixtures/books.ts';
 
 /** Stands in for Sarvam's chat endpoint: gets the request body, returns a response. */
@@ -310,6 +311,38 @@ describe('Indian languages', () => {
     const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
     expect(await getPipelineRecommendations('calm', [], [], filters('Bodo'))).toMatchObject({ recommendations: [], noBooksYet: false });
+  });
+
+  it('a search in English explains a Kannada book in Kannada and an English one in English', async () => {
+    sarvamAnswers(
+      [
+        { title: 'Parva', author: 'S. L. Bhyrappa', reason: 'An epic, calmly told.' },
+        { title: 'Emma', author: 'Jane Austen', reason: 'A light comedy.' },
+        ...Array.from({ length: 4 }, (_, i) => ({ title: `Unlisted ${i}`, author: 'Nobody', reason: 'x' })),
+      ],
+      []
+    );
+    translate = () => 'ಶಾಂತವಾಗಿ ಹೇಳಿದ ಮಹಾಕಾವ್ಯ.';
+    openLibrary([doc(9, 'Parva', 'S. L. Bhairappa', 'kan'), doc(10, 'Emma', 'Jane Austen', 'fre', { language: ['fre', 'eng'] })], []);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('something calm');
+    expect(recommendations.map((r) => [r.book.language, r.reason, r.reasonLang])).toEqual([
+      ['Kannada', 'ಶಾಂತವಾಗಿ ಹೇಳಿದ ಮಹಾಕಾವ್ಯ.', 'kn'],
+      ['English', 'A light comedy.', undefined],
+    ]);
+    expect(speechLanguage(recommendations[0].reason)).toBe('kn-IN'); // what Listen reads
+  });
+
+  it('asks for Kannada reasons when an English request names Kannada, and translates any that come back in English', async () => {
+    sarvamAnswers([{ title: 'ಪರ್ವ', titleLatin: 'Parva', author: 'ಭೈರಪ್ಪ', authorLatin: 'Bhyrappa', reason: 'Calm.' }], []);
+    translate = () => 'ಶಾಂತ.';
+    openLibrary([doc(9, 'Parva', 'S. L. Bhairappa', 'kan')], []);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('a calm Kannada book');
+    expect(sent('book_picks').messages[0].content).toContain('sentence in Kannada');
+    expect(recommendations).toMatchObject([{ reason: 'ಶಾಂತ.', reasonLang: 'kn' }]);
   });
 
   it('a Hindi request without the filter gets Hindi books, labelled Hindi, with Hindi reasons', async () => {
