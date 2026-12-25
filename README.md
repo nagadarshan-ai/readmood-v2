@@ -63,12 +63,22 @@ For each of the 12 titles, the server looks the book up on Google Books, then on
 
 The title and the author both have to match. A book that neither catalogue lists is left out, because the AI can invent titles.
 
+### New books
+
+Sarvam's own knowledge stops around June 2025, so the server also gives it a list of recent books to choose from (`server/newBooks.data.ts`): title, author, year and what each is about. It can only answer with a number from that list, and the title, cover and year shown come from Open Library. Books first published this year or last get a "New" label.
+
+`npx tsx scripts/refresh-new-books.ts` updates the list from Open Library, along with the Hindi and Kannada shelves of most-read books: read the diff, then commit it. English books are the ones Open Library readers saved most. Hindi and Kannada books are picked by hand in that script, because Open Library lists few and dates many scans and reprints of old books as new.
+
+### If a reader may be in danger
+
+When a search suggests that the reader may harm themselves (`shared/gifts/safety.ts`, in English, Hindi and Kannada), the page shows the Tele-MANAS helpline above the books. The words aren't sent to Sarvam or saved; it is asked for gentle, hopeful books instead. This is a list of phrases, so it won't catch everything.
+
 ### Indian languages
 
 The language filter covers English and the 22 scheduled Indian languages (`shared/languages.ts`). For an Indian language the server does two things at once:
 
 - It asks Sarvam 105B for books in that language, then checks each one as in step 3.
-- It gets a list of books Open Library has in that language and asks Sarvam 105B to choose from it.
+- It gets a list of books Open Library has in that language, adds the new ones, and asks Sarvam 105B to choose from it.
 
 105B writes the reasons itself in the 10 Indian languages it supports. For the other 12, Sarvam Translate turns the reader's mood into English and the reasons into their language. If few books are found, the page says so.
 

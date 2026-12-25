@@ -7,6 +7,7 @@ import { Plus, Check, Bookmark, Star, ExternalLink, ThumbsDown, Sparkles, Smile,
 import { getFeedbackForBook, saveMoodFeedback } from '../api/moodFeedback';
 import { trackFeedback } from '../api/analytics';
 import { getBookLink } from '../utils/bookLinks';
+import { isNewRelease } from '../../shared/newRelease.ts';
 import { normalizeSynopsis, toOverview } from '../../shared/text.ts';
 
 interface BookCardProps {
@@ -112,6 +113,11 @@ export const BookCard: React.FC<BookCardProps> = ({
             {/* Metadata row with Language, Category, Pages, Fiction type, and Rating */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-muted)] mb-1.5">
               <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                {isNewRelease(book) && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#2F6B4F] text-white font-semibold text-[11px]">
+                    New · {book.firstPublished}
+                  </span>
+                )}
                 {/* Primary Category Tag */}
                 {book.categories && book.categories.length > 0 && (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] font-semibold text-[11px]">

@@ -31,6 +31,8 @@ import {
 } from '../../shared/filters.ts';
 import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
+import { SupportCard } from '../components/SupportCard';
+import { classifySituation } from '../../shared/gifts/safety.ts';
 import { QuoteCarousel } from '../components/QuoteCarousel';
 import { useVoiceInput } from '../components/useVoiceInput';
 
@@ -145,7 +147,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     const activeFilters = filtersRef.current;
     setLastQuery(cleanMood);
 
-    if (record && isSignedIn) {
+    // Words that suggest a crisis aren't kept, or offered again as a one-tap search.
+    const inCrisis = classifySituation(cleanMood).crisis;
+    if (record && isSignedIn && !inCrisis) {
       saveRecentMood(cleanMood).then(() => getRecentMoods(5).then(setRecentMoods));
     }
     // Mood Memory: remember the mapped before-mood (3-hour pre-fill for "Log session").
@@ -170,7 +174,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       const recs = res?.recommendations || [];
       // A "miss": nothing live matched and we fell back to (or had nothing but) catalogue picks.
-      if (tracked) trackResults(recs.length > 0 && res?.fallbackReason !== 'empty', cleanMood);
+      if (tracked) trackResults(recs.length > 0 && res?.fallbackReason !== 'empty', inCrisis ? '' : cleanMood);
       if (!isNextBatch) {
         setIsOfflinePicks(Boolean(res?.isFallback));
         setFallbackReason(res?.fallbackReason);
@@ -615,6 +619,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </aside>
       )}
+
+      {status !== 'idle' && classifySituation(lastQuery).crisis && <SupportCard query={lastQuery} />}
 
       {/* 4. Results area: idle, loading, error, empty or book cards */}
       <section className="space-y-6 pt-2" aria-label="Recommendations" aria-busy={isLoading}>

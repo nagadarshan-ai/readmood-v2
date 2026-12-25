@@ -97,7 +97,8 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <strong>Who Helps Us Find Books:</strong> When you search, the mood you type, your
                 filters and any topics you avoid are sent to Sarvam AI, which picks the books and
                 translates. When you ask for gift ideas, what you write about your friend is sent
-                too, unless it suggests they are in crisis. The titles it picks are then looked up in
+                too. If your words suggest that you or your friend are in crisis, we don’t send them.
+                The titles it picks are then looked up in
                 Google Books and Open Library. We don’t send them your name, email or account.
               </p>
               <p>

@@ -60,6 +60,8 @@ export interface Book {
   availableLanguages?: string[];
   /** True when `pages` is a placeholder rather than the real page count. */
   pagesEstimated?: boolean;
+  /** Year Open Library says it first came out, when known. */
+  firstPublished?: number;
 }
 
 export interface BookRecommendation {
