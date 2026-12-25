@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SectionHeader } from '../components/SectionHeader';
 import { Button } from '../components/Button';
+import { LANGUAGES, languageLabel } from '../../shared/languages.ts';
 import { BookLanguage, UserPreferences, UserProfile, UserSession } from '../api/types';
 import {
   signOutUser,
@@ -337,10 +338,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onChange={(e) => setPrimaryLanguage(e.target.value as BookLanguage)}
                     className="w-full rounded-[8px] border border-[var(--color-line)] bg-[var(--color-paper)] pl-9 pr-3.5 py-2.5 text-sm text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-ink)] transition-colors appearance-none cursor-pointer"
                   >
-                    <option value="English">English</option>
-                    <option value="Hindi">Hindi</option>
-                    <option value="Kannada">Kannada</option>
-                    <option value="Tamil">Tamil</option>
+                    {LANGUAGES.map((l) => (
+                      <option key={l.name} value={l.name}>
+                        {languageLabel(l)}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

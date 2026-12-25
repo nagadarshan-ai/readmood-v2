@@ -93,6 +93,8 @@ export interface PipelineResponse {
   /** True when the app has no books to recommend from yet (nothing was wrong with the search). */
   noBooksYet?: boolean;
   cached?: boolean;
+  /** The Indian language the server limited the books to, by the filter or from the request. */
+  language?: string;
   /** True when the API re-ranked results using this reader's Mood Memory. */
   personalized?: boolean;
   timings?: {
@@ -154,7 +156,8 @@ export async function runRecommendationPipeline(
   const offline = (
     fallbackReason: 'error' | 'timeout' | 'empty',
     liveFirst: BookRecommendation[] = [],
-    noBooksYet = false
+    noBooksYet = false,
+    language?: string
   ): PipelineResponse => {
     // Rank the whole catalogue for this mood. Books shown for an earlier, different
     // mood are not excluded: with a small catalogue that would hide the best fits.
@@ -163,6 +166,7 @@ export async function runRecommendationPipeline(
       limit: 10,
       filter: (book) => matchesFilters(book, filters),
     });
+    saveDiscoveredBooks(liveFirst.map((r) => r.book)); // a short list still has to open
     const liveIds = new Set(liveFirst.map((r) => r.book.id));
     const fallbackRecs = [...liveFirst, ...catalogPicks.filter((r) => !liveIds.has(r.book.id))].slice(0, 10);
     if (onCandidatesArrived && fallbackRecs.length > 0) {
@@ -175,6 +179,7 @@ export async function runRecommendationPipeline(
       recommendations: fallbackRecs,
       isFallback: fallbackRecs.length > liveFirst.length,
       fallbackReason,
+      language,
       noBooksYet: noBooksYet && fallbackRecs.length === 0,
     };
   };
@@ -216,7 +221,7 @@ export async function runRecommendationPipeline(
     // Nothing (or almost nothing) live matched: top up with mood-matched catalogue picks
     // rather than showing an empty or one-book page.
     if (recommendations.length < MIN_LIVE_RESULTS) {
-      return offline('empty', recommendations, Boolean(data.noBooksYet));
+      return offline('empty', recommendations, Boolean(data.noBooksYet), data.language);
     }
 
     saveDiscoveredBooks(recommendations.map((r) => r.book));
@@ -231,6 +236,7 @@ export async function runRecommendationPipeline(
       recommendations,
       candidateCount: recommendations.length,
       personalized: Boolean(data.personalized),
+      language: data.language,
     };
     if (!isNextBatch && !payload.personalized) {
       setCachedPipelineResult(cacheReq, avoid, payload);

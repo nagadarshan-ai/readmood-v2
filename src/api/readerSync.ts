@@ -15,9 +15,10 @@
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { announce, clearOtherAccounts, clearReaderCache, writeCache } from './readerCache';
+import { announce, clearOtherAccounts, clearReaderCache, readCache, writeCache } from './readerCache';
 import { trackQueuedWrites } from './syncStatus';
 import { migrateDeviceData } from './migrateLegacy';
+import { mergeAccountFilters } from '../../shared/filters.ts';
 import { errorSummary } from '../../shared/redact.ts';
 
 export const FEEDBACK_EVENT = 'readmood:feedback-updated';
@@ -84,7 +85,10 @@ function listen(uid: string) {
       (snap) => {
         if (!mine() || !snap.exists()) return;
         const d = snap.data();
-        if (d.filters) writeCache('discoverFilters', d.filters, { scope: uid });
+        if (d.filters) {
+          const merged = mergeAccountFilters(d.filters, readCache<unknown>('discoverFilters', null, { scope: uid }));
+          writeCache('discoverFilters', merged, { scope: uid });
+        }
         if (typeof d.lastMood === 'string' && typeof d.lastMoodAt === 'string') {
           writeCache('lastDiscoverMood', { mood: d.lastMood, at: d.lastMoodAt }, { scope: uid });
         }

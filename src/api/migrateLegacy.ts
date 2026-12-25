@@ -24,7 +24,7 @@ import { persist } from './syncStatus';
 import { readCache, writeCache, clearReaderCache, VISITOR, announce } from './readerCache';
 import type { Book, ReadingPlan, ReadingSession, ShelfItem } from './types';
 import type { MoodFeedbackItem } from './moodFeedback';
-import { sanitizeFilters, type DiscoverFilters } from '../../shared/filters.ts';
+import { forAccount, sanitizeFilters, type DiscoverFilters } from '../../shared/filters.ts';
 import { isMoodId } from '../../shared/moodMemory/moods.ts';
 
 export const LEGACY_KEYS = {
@@ -241,7 +241,7 @@ export function planWrites(uid: string, local: DeviceData, remote: Remote): Writ
     if (!r || newer(f.timestamp, r.timestamp)) out.push({ path: [...u, 'moodFeedback', feedbackDocId(f.bookId)], data: strip(f) });
   }
   const discover: Record<string, unknown> = {};
-  if (local.filters && !remote.discover?.filters) discover.filters = local.filters;
+  if (local.filters && !remote.discover?.filters) discover.filters = forAccount(local.filters);
   if (local.lastDiscover && isMoodId(local.lastDiscover.mood) && newer(local.lastDiscover.at, remote.discover?.lastMoodAt)) {
     discover.lastMood = local.lastDiscover.mood;
     discover.lastMoodAt = local.lastDiscover.at;

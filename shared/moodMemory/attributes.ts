@@ -6,7 +6,9 @@
  * The allowed values here are mirrored in firestore.rules (isSessionAttrs).
  */
 
-export const SESSION_LANGUAGES = ['English', 'Hindi', 'Kannada', 'Tamil', 'Other'] as const;
+import { ACCOUNT_LANGUAGES } from '../languages.ts';
+
+export const SESSION_LANGUAGES = [...ACCOUNT_LANGUAGES, 'Other'] as const;
 export type SessionLanguage = (typeof SESSION_LANGUAGES)[number];
 
 /** <200 pages, 200–400 pages, >400 pages. */

@@ -94,14 +94,21 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 space.
               </p>
               <p>
+                <strong>Who Helps Us Find Books:</strong> When you search, the mood you type, your
+                filters and any topics you avoid are sent to Sarvam AI, which picks the books and
+                translates. When you ask for gift ideas, what you write about your friend is sent
+                too, unless it suggests they are in crisis. The titles it picks are then looked up in
+                Google Books and Open Library. We don’t send them your name, email or account.
+              </p>
+              <p>
                 <strong>Deletion:</strong> When you delete your account, every shelf item, progress
                 log, and taste card is permanently purged from our servers.
               </p>
               <p>
                 <strong>Speaking Your Mood:</strong> If you press Speak, your recording is sent to
-                Sarvam AI, which turns it into text. ReadMood doesn’t keep the recording. When you
-                search, the words in the mood box are sent to Sarvam AI too, to pick books. Sarvam AI
-                handles both under its own data policy. We don’t send your name, email or account.
+                Sarvam AI, which turns it into text. ReadMood doesn’t keep the recording. If you
+                press Listen, the book’s title and the reason shown are sent to be read aloud. Sarvam AI
+                handles all of this under its own data policy.
               </p>
             </>
           )}

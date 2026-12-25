@@ -10,7 +10,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { readCache, writeCache } from './readerCache';
 import { persist } from './syncStatus';
-import { DEFAULT_FILTERS, DiscoverFilters, sanitizeFilters } from '../../shared/filters.ts';
+import { DEFAULT_FILTERS, DiscoverFilters, forAccount, sanitizeFilters } from '../../shared/filters.ts';
 import type { MoodId } from '../../shared/moodMemory/moods.ts';
 
 function saveRemote(fields: Record<string, unknown>): void {
@@ -29,7 +29,7 @@ export function loadDiscoverFilters(): DiscoverFilters {
 export function saveDiscoverFilters(filters: DiscoverFilters): void {
   const clean = sanitizeFilters(filters);
   writeCache('discoverFilters', clean);
-  saveRemote({ filters: clean });
+  saveRemote({ filters: forAccount(clean) });
 }
 
 export function getLastDiscoverMood(): { mood: string; at: string } | null {

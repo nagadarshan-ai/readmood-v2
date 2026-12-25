@@ -3,7 +3,9 @@
  * book is judged the same way everywhere.
  */
 
-export type FilterLanguage = 'any' | 'English' | 'Hindi' | 'Kannada' | 'Tamil';
+import { ACCOUNT_LANGUAGES, LANGUAGES, LanguageName, languageLabel } from './languages.ts';
+
+export type FilterLanguage = 'any' | LanguageName;
 export type FilterLength = 'any' | 'short' | 'medium' | 'long';
 export type FilterKind = 'any' | 'fiction' | 'nonfiction';
 
@@ -17,10 +19,7 @@ export const DEFAULT_FILTERS: DiscoverFilters = { language: 'any', length: 'any'
 
 export const LANGUAGE_OPTIONS: { value: FilterLanguage; label: string }[] = [
   { value: 'any', label: 'Any language' },
-  { value: 'English', label: 'English' },
-  { value: 'Hindi', label: 'Hindi' },
-  { value: 'Kannada', label: 'Kannada' },
-  { value: 'Tamil', label: 'Tamil' },
+  ...LANGUAGES.map((l) => ({ value: l.name, label: languageLabel(l) })),
 ];
 
 export const LENGTH_OPTIONS: { value: FilterLength; label: string; maxPages?: number; minPages?: number }[] = [
@@ -50,6 +49,17 @@ export function sanitizeFilters(input: unknown): DiscoverFilters {
     length: pick(raw.length, LENGTH_OPTIONS.map((o) => o.value), 'any'),
     kind: pick(raw.kind, KIND_OPTIONS.map((o) => o.value), 'any'),
   };
+}
+
+const isAccountLanguage = (language: unknown) => language === 'any' || (ACCOUNT_LANGUAGES as readonly unknown[]).includes(language);
+
+/** What the account can hold: a language the rules don't accept is saved as "any". */
+export const forAccount = (f: DiscoverFilters): DiscoverFilters => (isAccountLanguage(f.language) ? f : { ...f, language: 'any' });
+
+/** The account's filters, keeping a language that only this device holds. */
+export function mergeAccountFilters(remote: unknown, local: unknown): DiscoverFilters {
+  const [account, device] = [sanitizeFilters(remote), sanitizeFilters(local)];
+  return account.language === 'any' && !isAccountLanguage(device.language) ? { ...account, language: device.language } : account;
 }
 
 /** Stable key for caches. */

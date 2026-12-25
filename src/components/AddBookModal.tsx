@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { LANGUAGES, languageLabel } from '../../shared/languages.ts';
 import { Book, BookLanguage, ShelfItem, ShelfType } from '../api/types';
 import { BookCover } from './BookCover';
 import { Button } from './Button';
@@ -377,10 +378,11 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
                   onChange={(e) => setCustomLanguage(e.target.value as BookLanguage)}
                   className="w-full rounded-[8px] border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-ink)] cursor-pointer"
                 >
-                  <option value="English">English</option>
-                  <option value="Hindi">Hindi</option>
-                  <option value="Kannada">Kannada</option>
-                  <option value="Tamil">Tamil</option>
+                  {LANGUAGES.map((l) => (
+                    <option key={l.name} value={l.name}>
+                      {languageLabel(l)}
+                    </option>
+                  ))}
                 </select>
               </div>
 
