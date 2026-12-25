@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { transcribeRecording, wakeTranscriber } from '../api/transcribe';
+import { stopSpeech } from './speechPlayer';
 import { createPauseDetector } from './voicePause.ts';
 import { MAX_VOICE_SECONDS } from '../../shared/voice.ts';
 
@@ -66,6 +67,7 @@ export function useVoiceInput(onText: (text: string) => void) {
 
   const start = async () => {
     cancel();
+    stopSpeech(); // or the microphone hears it
     const clip = new AbortController();
     clipRef.current = clip;
     const { signal } = clip;
