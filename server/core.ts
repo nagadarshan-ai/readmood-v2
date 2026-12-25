@@ -259,7 +259,7 @@ const listSchema = (key: string, fields: Record<string, object>) => ({
 });
 const BOOKS_SCHEMA = listSchema('books', { title: text, author: text, reason: text });
 const INDIAN_BOOKS_SCHEMA = listSchema('books', { title: text, titleLatin: text, author: text, authorLatin: text, reason: text });
-const SHELF_SCHEMA = listSchema('books', { number: { type: 'integer' }, reason: text });
+const SHELF_SCHEMA = listSchema('books', { number: { type: 'integer' }, known: { type: 'boolean' }, reason: text });
 const QUOTES_SCHEMA = listSchema('quotes', {
   quote: text,
   author: text,
@@ -311,7 +311,7 @@ Previously shown book titles to avoid repeating: ${shownBookIds.slice(-20).join(
 Hard requirements for every book: ${describeFiltersForPrompt(filters) || 'none'}
 
 ${wanted}
-The reason is one concise sentence in ${reasonsIn} explaining how the book fits this specific mood.
+The reason is one concise sentence in ${reasonsIn} explaining how the book fits this specific mood. Describe the book as it really is: say only what you know to be true of it, and leave out a book that doesn't suit the mood.
 Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin": "...", "author": "...", "authorLatin": "..."' : '"author": "..."'}, "reason": "..."}]}`;
 
   const answer = await askSarvam(prompt, {
@@ -498,6 +498,31 @@ const SHELF_TTL_MS = 6 * 60 * 60_000;
 const shelfCache = new Map<string, { docs: any[]; timestamp: number }>();
 
 const LITERATURE = 'subject:(fiction OR stories OR novel OR poetry OR drama OR literature)';
+
+/** What Open Library files a book under, without librarians' tags such as "Serie:Malgudi". */
+const subjectsOf = (doc: any): string[] =>
+  (Array.isArray(doc?.subject) ? doc.subject : []).filter((s: unknown) => typeof s === 'string' && s.trim() && !/^\w+:\S/.test(s));
+
+/** Grammars, reviews and studies of literature, which nobody reads for a mood. Studied novels and poems stay. */
+function isAboutLiterature(doc: any): boolean {
+  const subjects = subjectsOf(doc).join(' | ');
+  if (/grammar|versification|poetics|book reviews|bibliograph|dictionar/i.test(subjects)) return true;
+  return /criti?cism/i.test(subjects) && !/fiction|stories|novel|poetry|drama|biograph/i.test(subjects);
+}
+
+/** One line of the list Sarvam chooses from: everything the catalogue tells us about the book. */
+function shelfLine({ doc, book }: { doc: any; book: any }, index: number): string {
+  const facts = [...subjectsOf(doc).slice(0, 6), ...(doc.first_publish_year ? [`first published ${doc.first_publish_year}`] : [])];
+  return `${index + 1}. ${book.title} by ${book.authors.slice(0, 2).join(', ')} (${facts.join('; ') || 'nothing more listed'})`;
+}
+
+/** The reason shown for a book Sarvam doesn't know: only what the catalogue lists. Empty when that says nothing. */
+function catalogueReason(doc: any): string {
+  const subjects = subjectsOf(doc).slice(0, 3);
+  if (subjects.length === 0) return '';
+  const year = doc.first_publish_year ? `, first published in ${doc.first_publish_year}` : '';
+  return `The library catalogue lists this book under: ${subjects.join('; ')}${year}.`;
+}
 const SHELF_SIZE = 60;
 /** A language with fewer literature entries than this gets its other books too. */
 const SMALL_SHELF = 20;
@@ -514,7 +539,7 @@ async function languageShelf(language: Language, deadline: number): Promise<any[
   let docs = await list(`${inOpenLibrary(language)} AND ${LITERATURE}`);
   if (docs.length < SMALL_SHELF) docs = [...docs, ...(await list(inOpenLibrary(language)))];
 
-  const byKey = new Map(docs.filter((d) => Array.isArray(d?.author_name) && /^\/works\/OL\d+W$/.test(d?.key)).map((d) => [d.key, d]));
+  const byKey = new Map(docs.filter((d) => Array.isArray(d?.author_name) && /^\/works\/OL\d+W$/.test(d?.key) && !isAboutLiterature(d)).map((d) => [d.key, d]));
   const isLocal = (d: any) => Array.isArray(d.language) && d.language.length <= 2;
   const all = [...byKey.values()];
   const shelf = [...all.filter(isLocal), ...all.filter((d) => !isLocal(d))].slice(0, SHELF_SIZE);
@@ -527,8 +552,8 @@ async function languageShelf(language: Language, deadline: number): Promise<any[
  * chooses for the mood from books a catalogue really lists in that language.
  */
 async function picksFromShelf(search: Search, language: Language): Promise<any[]> {
-  const shelf = (await languageShelf(language, search.deadline)).map((doc) => normalizeOpenLibraryDoc(doc, language)).filter(
-    (book) => matchesFilters(book, search.filters) && !search.shownBookIds.includes(book.id)
+  const shelf = (await languageShelf(language, search.deadline)).map((doc) => ({ doc, book: normalizeOpenLibraryDoc(doc, language) })).filter(
+    ({ book }) => matchesFilters(book, search.filters) && !search.shownBookIds.includes(book.id)
   );
   if (shelf.length === 0) return [];
 
@@ -537,18 +562,22 @@ Reader's requested mood: "${search.mood}"
 Excluded topics or genres: ${search.avoid.join(', ') || 'none'}
 
 These are real books available in ${language.name}:
-${shelf.map((b, i) => `${i + 1}. ${b.title} by ${b.authors.slice(0, 2).join(', ')} (${b.categories.join(', ')})`).join('\n')}
+${shelf.map(shelfLine).join('\n')}
 
 Choose up to 8 that suit this mood. Leave out any book you can't judge from what you know or what is listed; choosing few or none is fine.
-For each, give its number and one concise sentence in ${search.reasonsIn} explaining how it fits this mood.
-Return ONLY compact JSON: {"books": [{"number": 1, "reason": "..."}]}`;
+For each, give:
+"number", its number in the list.
+"known", true only if you are certain what this very book by this very author is about. Many of these are lesser-known, so false is a normal answer; never guess from the title.
+"reason", if known, one concise sentence in ${search.reasonsIn} explaining how it fits this mood, saying only what is true of the book and agrees with the list. If not known, an empty string.
+Return ONLY compact JSON: {"books": [{"number": 1, "known": true, "reason": "..."}, {"number": 2, "known": false, "reason": ""}]}`;
 
   const chosen = (await askSarvam(prompt, { name: 'shelf_picks', schema: SHELF_SCHEMA, timeoutMs: chatTimeout(search.deadline, 5_000) }))?.books;
   if (!Array.isArray(chosen)) throw picksUnavailable();
   const recs = chosen.slice(0, 8).flatMap((c: any) => {
-    const book = shelf[Number(c?.number) - 1];
-    const reason = String(c?.reason || '').trim();
-    return book && reason ? [recommendation(book, 'Good match', reason)] : [];
+    const listed = shelf[Number(c?.number) - 1];
+    if (!listed) return [];
+    const reason = (c.known === true && String(c.reason || '').trim()) || catalogueReason(listed.doc);
+    return reason ? [recommendation(listed.book, 'Good match', reason)] : [];
   });
   return inTheirEditions(recs, language, search.deadline);
 }

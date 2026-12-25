@@ -264,7 +264,7 @@ describe('Indian languages', () => {
         { title: 'ಕರ್ವಾಲೊ', titleLatin: 'Karvalo', author: 'ಪೂರ್ಣಚಂದ್ರ ತೇಜಸ್ವಿ', authorLatin: 'K. P. Poornachandra Tejaswi', reason: 'ಶಾಂತವಾದ ಕಥೆ.' },
         { title: 'ಇಲ್ಲದ ಪುಸ್ತಕ', titleLatin: 'Illada Pustaka', author: 'ಯಾರೋ', authorLatin: 'Yaro', reason: 'ಕಲ್ಪನೆ.' },
       ],
-      [{ number: 1, reason: 'ಮತ್ತೆ.' }, { number: 2, reason: 'ಒಳ್ಳೆಯದು.' }, { number: 99, reason: 'ಇಲ್ಲ.' }]
+      [{ number: 1, known: true, reason: 'ಮತ್ತೆ.' }, { number: 2, known: true, reason: 'ಒಳ್ಳೆಯದು.' }, { number: 99, known: true, reason: 'ಇಲ್ಲ.' }]
     );
     openLibrary([karvalo], [karvalo, doc(2, 'Parva', 'Es. El. Bhairappa', 'kan')]);
     const { getPipelineRecommendations } = await load(WITH_SARVAM);
@@ -280,7 +280,7 @@ describe('Indian languages', () => {
   });
 
   it('Maithili: translates the mood to English for 105B and the reasons back', async () => {
-    sarvamAnswers([], [{ number: 1, reason: 'A gentle family story.' }]);
+    sarvamAnswers([], [{ number: 1, known: true, reason: 'A gentle family story.' }]);
     translate = (b) => (b.target_language_code === 'en-IN' ? 'I want peace' : 'मैथिली कारण');
     openLibrary([], [doc(3, 'Kanyadan', 'Harimohan Jha', 'mai')]);
     const { getPipelineRecommendations } = await load(WITH_SARVAM);
@@ -293,7 +293,7 @@ describe('Indian languages', () => {
   });
 
   it('keeps English reasons when the translation loses a line, and never translates for gifts', async () => {
-    sarvamAnswers([], [{ number: 1, reason: 'One.' }, { number: 2, reason: 'Two.' }]);
+    sarvamAnswers([], [{ number: 1, known: true, reason: 'One.' }, { number: 2, known: true, reason: 'Two.' }]);
     translate = () => 'only one line';
     openLibrary([], [doc(4, 'First Book', 'A. Writer', 'sat'), doc(5, 'Another Story', 'B. Poet', 'sat')]);
     const { getPipelineRecommendations } = await load(WITH_SARVAM);
@@ -354,8 +354,34 @@ describe('Indian languages', () => {
     expect(out).toMatchObject({ language: 'Hindi', recommendations: [{ book: { language: 'Hindi' }, reasonLang: 'hi' }] });
   });
 
+  it('says only what the catalogue lists about a book Sarvam does not know', async () => {
+    sarvamAnswers([], [
+      { number: 1, known: false, reason: 'ಕುವೆಂಪು ಅವರ ಕವನ ಸಂಕಲನ.' },
+      { number: 2, known: false, reason: 'ಊಹೆ.' },
+      { number: 3, known: true, reason: 'ಶಾಂತ.' },
+    ]);
+    translate = (b) => `ಅನುವಾದ: ${b.input}`;
+    openLibrary([], [
+      doc(11, 'Edegārike', 'Śrīdhar', 'kan', { subject: ['Serie:Mysteries', 'Kannada Detective and mystery stories'], first_publish_year: 2004 }),
+      doc(12, 'Hesaru', 'Yaro', 'kan', { subject: undefined }),
+      doc(13, 'Parva', 'Bhairappa', 'kan', { subject: ['Kannada fiction', 'History and criticism'] }),
+      doc(14, 'Sāhitya mattu yugadharma', 'A. N. Krishnarao', 'kan', { subject: ['Kannada literature', 'History and criticism'] }),
+      doc(15, 'Kannada Kaipidi', 'Kuvempu', 'kan', { subject: ['grammar', 'Kannada poetry'] }),
+    ]);
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations('calm', [], [], filters('Kannada'));
+    expect(recommendations.map((r) => [r.book.title, r.reason])).toEqual([
+      ['Edegārike', 'ಅನುವಾದ: The library catalogue lists this book under: Kannada Detective and mystery stories, first published in 2004.'],
+      ['Parva', 'ಶಾಂತ.'],
+    ]);
+    const prompt = sent('shelf_picks').messages[0].content;
+    expect(prompt).toContain('1. Edegārike by Śrīdhar (Kannada Detective and mystery stories; first published 2004)');
+    expect(prompt).not.toMatch(/yugadharma|Kaipidi/); // a study of literature and a grammar
+  });
+
   it('shows the edition in the language asked for', async () => {
-    sarvamAnswers([], [{ number: 1, reason: 'r' }]);
+    sarvamAnswers([], [{ number: 1, known: true, reason: 'r' }]);
     openLibrary([], [doc(6, 'The Guide', 'R. K. Narayan', 'eng', { language: ['eng', 'tam'], editions: { docs: [{ title: 'வழிகாட்டி', language: ['tam'], cover_i: 7 }] } })]);
     const { getPipelineRecommendations } = await load(WITH_SARVAM);
 
