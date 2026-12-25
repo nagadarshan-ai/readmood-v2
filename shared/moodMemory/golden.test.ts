@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { computeMoodMemory, MoodSessionInput, topLiftsForMood } from './insights.ts';
-import { GENRES, PAGE_BUCKETS, SESSION_LANGUAGES, SessionAttrs } from './attributes.ts';
+import { GENRES, PAGE_BUCKETS, SessionAttrs } from './attributes.ts';
 import { MOOD_IDS, MoodId } from './moods.ts';
 import { applyMoodMemoryBoost, BoostableRec } from './boost.ts';
 
@@ -32,7 +32,7 @@ function dataset(seed: number, n: number): MoodSessionInput[] {
   return Array.from({ length: n }, (_, i) => {
     const before: MoodId = pick(['stressed', 'stressed', 'anxious', 'sad', 'tired', 'bored'] as const);
     const attrs: SessionAttrs = {
-      language: pick(SESSION_LANGUAGES),
+      language: pick(['English', 'Hindi', 'Kannada', 'Tamil', 'Other'] as const),
       fiction: r() < 0.6,
       pageBucket: pick(PAGE_BUCKETS),
       genre: pick(GENRES),

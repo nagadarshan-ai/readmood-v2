@@ -15,6 +15,8 @@ interface BookCardProps {
   twoLineOverview?: string;
   whyItFits?: string[];
   reason?: string;
+  /** `lang` of `reason` when it isn't English. */
+  reasonLang?: string;
   /** Mood Memory line, e.g. "Short Kannada fiction has helped you unwind before." */
   moodMemoryNote?: string;
   onSelectBook?: (book: Book) => void;
@@ -31,6 +33,7 @@ export const BookCard: React.FC<BookCardProps> = ({
   twoLineOverview,
   whyItFits = [],
   reason,
+  reasonLang,
   moodMemoryNote,
   onSelectBook,
   onAddToShelf,
@@ -189,7 +192,7 @@ export const BookCard: React.FC<BookCardProps> = ({
                   </p>
                 )}
                 {reason ? (
-                  <p className="text-xs text-[var(--color-ink)] leading-relaxed font-sans">
+                  <p lang={reasonLang} dir="auto" className="text-xs text-[var(--color-ink)] leading-relaxed font-sans">
                     {reason}
                   </p>
                 ) : (

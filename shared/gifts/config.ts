@@ -1,6 +1,7 @@
 /**
  * Gift a Mood — shared limits, types and helpers (client + API).
  */
+import { LANGUAGE_NAMES, LanguageName } from '../languages.ts';
 import { MOODS, MoodId, getMood, isMoodId } from '../moodMemory/moods.ts';
 
 export const SITUATION_MAX = 300;
@@ -18,8 +19,8 @@ export const GIFT_ID_PATTERN = /^[A-Za-z0-9_-]{22,64}$/;
 export const REACTIONS = ['heart', 'smile', 'book'] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
-export const GIFT_LANGUAGES = ['English', 'Hindi', 'Kannada', 'Tamil'] as const;
-export type GiftLanguage = (typeof GIFT_LANGUAGES)[number];
+export const GIFT_LANGUAGES = LANGUAGE_NAMES;
+export type GiftLanguage = LanguageName;
 
 /** Mood tags reuse the Mood Memory set; the recipient sees the gift phrase. */
 export const GIFT_TAGS = MOODS.map((m) => ({ id: m.id, phrase: m.giftPhrase }));

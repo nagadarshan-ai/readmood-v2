@@ -25,10 +25,9 @@ flowchart TD
     C -- No key, unavailable or overloaded --> J
     C --> D["Verify each book on Google Books"]
     D -- Not found --> D2["Try Open Library"]
-    D2 -- Still not found --> D3["Show with generated cover, no links"]
+    D2 -- Still not found --> D3["Leave it out"]
     D --> E["Clean the list"]
     D2 --> E
-    D3 --> E
     E --> F{"Signed in with Mood Memory?"}
     F -- Yes --> G["Move similar books higher"]
     F -- No --> H["Check result count"]
@@ -62,7 +61,16 @@ Without a Sarvam key, or when Sarvam is overloaded, there are no AI picks and th
 
 For each of the 12 titles, the server looks the book up on Google Books, then on Open Library if needed. That's where the cover, summary, rating and links come from.
 
-If a book can't be found anywhere, it still appears, with a plain generated cover and no links.
+The title and the author both have to match. A book that neither catalogue lists is left out, because the AI can invent titles.
+
+### Indian languages
+
+The language filter covers English and the 22 scheduled Indian languages (`shared/languages.ts`). For an Indian language the server does two things at once:
+
+- It asks Sarvam 105B for books in that language, then checks each one as in step 3.
+- It gets a list of books Open Library has in that language and asks Sarvam 105B to choose from it.
+
+105B writes the reasons itself in the 10 Indian languages it supports. For the other 12, Sarvam Translate turns the reader's mood into English and the reasons into their language. If few books are found, the page says so.
 
 ### Step 4: Clean the list
 

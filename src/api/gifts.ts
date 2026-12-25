@@ -2,7 +2,8 @@
  * Gift a Mood — sender-side API client (signed-in reader).
  */
 import { auth } from './firebase';
-import type { Book, BookLanguage, MoodType } from './types';
+import type { Book, MoodType } from './types';
+import { isLanguageName } from '../../shared/languages.ts';
 import type { GiftBookSnapshot, GiftLanguage, PublicGift, SentGift, SuggestResponse } from '../../shared/gifts/config.ts';
 import type { MoodId } from '../../shared/moodMemory/moods.ts';
 import { clearPendingClaim, giftFetch, GiftApiError, PendingGiftClaim } from './giftsPublic';
@@ -69,7 +70,7 @@ export function snapshotToBook(s: GiftBookSnapshot): Book {
     id: s.id,
     title: s.title,
     authors: s.authors.length ? s.authors : ['Unknown author'],
-    language: (['English', 'Hindi', 'Kannada', 'Tamil'].includes(s.language) ? s.language : 'English') as BookLanguage,
+    language: isLanguageName(s.language) ? s.language : 'Other',
     categories: [],
     fiction: true,
     pages: s.pages ?? 300,

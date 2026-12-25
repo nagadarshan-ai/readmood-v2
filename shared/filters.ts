@@ -3,7 +3,9 @@
  * book is judged the same way everywhere.
  */
 
-export type FilterLanguage = 'any' | 'English' | 'Hindi' | 'Kannada' | 'Tamil';
+import { LANGUAGES, LanguageName, languageLabel } from './languages.ts';
+
+export type FilterLanguage = 'any' | LanguageName;
 export type FilterLength = 'any' | 'short' | 'medium' | 'long';
 export type FilterKind = 'any' | 'fiction' | 'nonfiction';
 
@@ -17,10 +19,7 @@ export const DEFAULT_FILTERS: DiscoverFilters = { language: 'any', length: 'any'
 
 export const LANGUAGE_OPTIONS: { value: FilterLanguage; label: string }[] = [
   { value: 'any', label: 'Any language' },
-  { value: 'English', label: 'English' },
-  { value: 'Hindi', label: 'Hindi' },
-  { value: 'Kannada', label: 'Kannada' },
-  { value: 'Tamil', label: 'Tamil' },
+  ...LANGUAGES.map((l) => ({ value: l.name, label: languageLabel(l) })),
 ];
 
 export const LENGTH_OPTIONS: { value: FilterLength; label: string; maxPages?: number; minPages?: number }[] = [

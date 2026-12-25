@@ -63,5 +63,5 @@ export function toOverview(raw?: string | null, maxSentences = 2): string {
   const clean = normalizeSynopsis(raw);
   if (!clean) return '';
   const out = splitSentences(clean).slice(0, maxSentences).join(' ').trim();
-  return /[.!?…"”')]$/.test(out) ? out : `${out}.`;
+  return /[.!?…"”')।॥۔᱾꯫]$/.test(out) ? out : `${out}.`;
 }

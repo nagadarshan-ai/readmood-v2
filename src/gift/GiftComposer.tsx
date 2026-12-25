@@ -3,7 +3,6 @@ import { ArrowLeft, ArrowRight, Check, Gift, HeartHandshake, Lock, PenLine, Phon
 import './gift.css';
 import {
   draftNotes,
-  GIFT_LANGUAGES,
   GIFT_TAGS,
   GiftLanguage,
   NAME_MAX,
@@ -13,6 +12,7 @@ import {
   SuggestResponse,
   CITY_MAX,
 } from '../../shared/gifts/config.ts';
+import { LANGUAGES, languageLabel } from '../../shared/languages.ts';
 import { SUPPORT_LINE } from '../../shared/gifts/safety.ts';
 import type { MoodId } from '../../shared/moodMemory/moods.ts';
 import { createGift, GiftApiError, giftUrl, suggestGiftBooks } from '../api/gifts';
@@ -198,9 +198,9 @@ export const GiftComposer: React.FC<GiftComposerProps> = ({ initialBookId, sende
                     <span className="text-[13px] font-semibold">Book language (optional)</span>
                     <select className="g-field" value={language} onChange={(e) => setLanguage(e.target.value as GiftLanguage | '')}>
                       <option value="">Any language</option>
-                      {GIFT_LANGUAGES.map((l) => (
-                        <option key={l} value={l}>
-                          {l}
+                      {LANGUAGES.map((l) => (
+                        <option key={l.name} value={l.name}>
+                          {languageLabel(l)}
                         </option>
                       ))}
                     </select>

@@ -1,4 +1,5 @@
 import { Book, MoodType } from './types';
+import { languageFromCode } from '../../shared/languages.ts';
 import { normalizeSynopsis } from '../../shared/text.ts';
 
 /**
@@ -71,11 +72,7 @@ export function normalizeGoogleBook(item: any, fallbackMood: MoodType = 'reflect
     : ['Literature & Fiction'];
 
   // Language normalization
-  let language: 'English' | 'Hindi' | 'Kannada' | 'Tamil' = 'English';
-  const langCode = (info.language || 'en').toLowerCase();
-  if (langCode === 'hi') language = 'Hindi';
-  else if (langCode === 'kn') language = 'Kannada';
-  else if (langCode === 'ta') language = 'Tamil';
+  const language = languageFromCode(info.language || 'en');
 
   // Fiction detection
   const textCorpus = `${title} ${categories.join(' ')} ${info.description || ''}`.toLowerCase();
