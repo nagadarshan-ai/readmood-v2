@@ -121,9 +121,8 @@ it('vercel.json lets the app pages, and only them, use the microphone', () => {
     headers.filter((h) => h.key === 'Permissions-Policy').map((h) => [source, /microphone=\(.*?\)/.exec(h.value)?.[0]])
   );
   expect(microphone).toEqual([
-    ['/((?!api/|g/|b/).*)', 'microphone=(self)'],
+    ['/((?!api/|g/).*)', 'microphone=(self)'],
     ['/g/(.*)', 'microphone=()'],
-    ['/b/(.*)', 'microphone=()'],
     ['/api/(.*)', 'microphone=()'],
   ]);
 });

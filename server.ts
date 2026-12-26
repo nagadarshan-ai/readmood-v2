@@ -19,8 +19,6 @@ import { readFile } from 'fs/promises';
 import { guarded } from './server/guard.ts';
 import { transcribeHandler } from './server/transcribe.ts';
 import { speakHandler } from './server/speak.ts';
-import { coverHandler } from './server/cover.ts';
-import { BOOKPRINT_ROUTES } from './server/bookprints.ts';
 import { MAX_VOICE_BYTES } from './shared/voice.ts';
 import { cspReportHandler } from './server/cspReport.ts';
 import { localSecurityHeaders } from './server/localHeaders.ts';
@@ -65,14 +63,9 @@ for (const { path: routePath, handler } of GIFT_ROUTES) {
 }
 app.get(GIFT_PAGE_ROUTE.path, withParams(GIFT_PAGE_ROUTE.handler));
 
-for (const { path: routePath, handler } of Object.values(BOOKPRINT_ROUTES)) {
-  app.all(routePath, withParams(handler));
-}
-
 const safeTranscribe = guarded(transcribeHandler, { maxBodyBytes: MAX_VOICE_BYTES });
 app.all('/api/transcribe', (req: Request, res: Response) => safeTranscribe(req as any, res as any));
 app.all('/api/speak', plain(speakHandler));
-app.all('/api/cover', plain(coverHandler));
 
 // Analytics + admin (on Vercel: api/events.ts, api/admin-router.ts, api/cron/rollup.ts).
 app.all('/api/events', plain(eventsHandler));
