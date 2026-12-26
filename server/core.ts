@@ -632,13 +632,18 @@ async function inTheirEditions(recs: any[], language: Language, deadline: number
 /** Time kept after the Prism check to translate reasons. */
 const TRANSLATE_MS = 4_000;
 
+/** A test search can wait longer, to see how long Prism really takes. */
+const SCORING_TIMEOUT_MS = 8_000;
+
 /**
- * Has Prism check every book against the reader's request: poor fits are
- * removed, doubtful reasons make way for catalogue facts, and the match label
- * says how well the book fits. Without an answer in time the books stay as they are.
+ * Has Prism check every book against the reader's request. 'act' removes poor
+ * fits, swaps doubtful reasons for catalogue facts and labels each book by its
+ * fit. 'score' changes none of that: it only adds what Prism said and what
+ * 'act' would have done. Without an answer in time the books stay as they are.
  */
-async function withCheckedMatches(recs: any[], { mood, avoid, deadline }: Search): Promise<any[]> {
-  const timeoutMs = Math.min(PRISM_TIMEOUT_MS, deadline - Date.now() - TRANSLATE_MS);
+async function withCheckedMatches(recs: any[], { mood, avoid, deadline }: Search, mode: PrismMode): Promise<any[]> {
+  const started = Date.now();
+  const timeoutMs = Math.min(mode === 'score' ? SCORING_TIMEOUT_MS : PRISM_TIMEOUT_MS, deadline - Date.now() - TRANSLATE_MS);
   if (timeoutMs < 500) return recs;
   const checks = await checkMatches(
     { mood, avoid },
@@ -653,10 +658,12 @@ async function withCheckedMatches(recs: any[], { mood, avoid, deadline }: Search
     }),
     timeoutMs
   );
+  const tookMs = Date.now() - started;
   if (!checks) return recs;
   return recs.flatMap((rec, i) => {
     const careful = rec.book.language !== 'English' || OTHER_SCRIPT.test(mood) || OTHER_SCRIPT.test(rec.reason);
     const verdict = judge(checks[i], careful);
+    if (mode === 'score') return [{ ...rec, prism: { ...checks[i], ...verdict, checkedReason: rec.reason, tookMs } }];
     if (!verdict.keep) return [];
     const reason = verdict.doubtReason ? plainReason(factsOf(rec.book)) : rec.reason;
     const label = verdict.matchLabel ? { matchLabel: verdict.matchLabel, fitChecked: true } : {};
@@ -709,7 +716,7 @@ export async function pickAndVerify12Books(
   avoid: string[] = [],
   shownBookIds: string[] = [],
   filters: DiscoverFilters = DEFAULT_FILTERS,
-  { localReasons = true }: PickOptions = {}
+  { localReasons = true, prism }: PickOptions = {}
 ): Promise<any[]> {
   if (!isSarvamConfigured()) return [];
   if (!isSarvamAvailable()) throw picksUnavailable();
@@ -748,9 +755,9 @@ export async function pickAndVerify12Books(
     );
     if (!repeat && !shownBookIds.includes(rec.book.id)) results.push(rec);
   }
-  // Gifts choose from these by their own rules and don't show the reasons or labels.
-  if (!localReasons) return results.slice(0, 12);
-  return localizeReasons((await withCheckedMatches(results, search)).slice(0, 12), deadline);
+  const recs = (prism ? await withCheckedMatches(results, search, prism) : results).slice(0, 12);
+
+  return localReasons ? localizeReasons(recs, deadline) : recs;
 }
 
 // ----------------------------------------------------
@@ -808,7 +815,12 @@ Return ONLY compact JSON with 10 items: {"quotes": [{"quote": "...", "author": "
   return [];
 }
 
+/** See withCheckedMatches(). */
+type PrismMode = 'score' | 'act';
+
 export interface PickOptions {
+  /** Off by default: readers' searches don't use Prism until its answers have been reviewed. */
+  prism?: PrismMode;
   /** Write the reasons in the filter's language. Off for gifts, which don't show them. */
   localReasons?: boolean;
 }
@@ -825,7 +837,7 @@ export interface PipelinePayload {
   cached?: boolean;
 }
 
-/** Sarvam 105B picks books for the mood; only those Google Books or Open Library lists, and Prism doesn't find a poor fit, are returned. */
+/** Sarvam 105B picks books for the mood; only those Google Books or Open Library lists are returned. */
 export async function getPipelineRecommendations(
   userRequest: string,
   avoid: string[] = [],
@@ -833,7 +845,7 @@ export async function getPipelineRecommendations(
   filters: DiscoverFilters = DEFAULT_FILTERS,
   options: PickOptions = {}
 ): Promise<PipelinePayload> {
-  const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}`;
+  const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}${options.prism ? `__prism_${options.prism}` : ''}`;
   const cached = pipelineCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return { ...cached.data, cached: true };

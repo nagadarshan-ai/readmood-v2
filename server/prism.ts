@@ -4,6 +4,8 @@
  * request, and is the reason given for it true? Prism writes nothing; it
  * answers yes/no questions with the probability of yes.
  *
+ * On trial: only test searches use it so far, and only to see its scores.
+ *
  * The search never depends on it: when Prism is slow, refuses or answers
  * nonsense, checkMatches() returns null and the books are shown unchecked.
  */

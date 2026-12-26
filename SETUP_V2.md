@@ -36,7 +36,7 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
 - **Sarvam key**: create it at https://indus.sarvam.ai/key-management. New accounts get ₹100 of free credits,
   which don't expire. After that you buy credits. Each new mood search uses a little credit; repeated
   searches are cached for 30 minutes. Each new reason read aloud costs about ₹0.60 (₹3 per 1,000 characters). Without a key or credits, the app has only its own catalogue, which is empty until the new dataset is added.
-  The moods readers type are sent to Sarvam. Checking a search's books with Sarvam Prism costs a few paise (₹4 per million tokens).
+  The moods readers type are sent to Sarvam.
   Searches in the 12 Indian languages that 105B doesn't write also use Sarvam Translate (₹2 per 1,000
   characters, so roughly ₹1-2 a search). 105B's own share is a small fraction of a rupee.
 - **Not needed**: Cloud Storage, a custom domain, and the offline book-data pipeline (Neon and a storage bucket).
