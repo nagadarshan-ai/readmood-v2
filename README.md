@@ -175,16 +175,6 @@ vercel env run -- npm run test:e2e:deployed   # vercel env run supplies the prev
 
 See [docs/READER_DATA.md](docs/READER_DATA.md). Browser check against the emulators: `npm run test:e2e:reader`.
 
-### Bookprint
-
-The Bookprint tab makes a picture from a reader's book, mood and pages, which they post from their own account to WhatsApp, Instagram, LinkedIn or X.
-The browser draws it (`src/bookprint/draw.ts`); the words and the fingerprint pattern are in `shared/bookprint.ts`, and anything the reader hides never reaches either.
-The message is ready-made, with a place for the reader's own thoughts, and has no link: the picture carries the site's address.
-A phone's share menu gets the picture itself. On a computer no site lets a web page attach one, so the picture is copied, the site opens with the message written, and the new tab says to paste. Instagram's tall picture is downloaded instead.
-Nothing is stored. Links from the first version, `/b/<id>`, still work until their reader turns them off (`server/bookprints.ts`); no new ones are made.
-`GET /api/cover` supplies the book cover, because the cover sites don't let a page put their images in a picture; without one, the picture shows a plain cover.
-Browser check against the emulators: `npm run test:e2e:bookprint` (`LIVE_COVERS=1` uses the real cover sites).
-
 ### Firestore rules
 
 `firebase.json` targets the `(default)` database, so `firebase deploy --only firestore` deploys `firestore.rules` and `firestore.indexes.json` to it. The gift queries need no composite indexes.

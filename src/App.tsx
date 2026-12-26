@@ -15,7 +15,6 @@ import { loadUsageAnalyticsPreference, trackSessionStart } from './api/analytics
 
 const GiftComposer = lazy(() => import('./gift/GiftComposer'));
 const GiftsSentPage = lazy(() => import('./gift/GiftsSentPage'));
-const BookprintTab = lazy(() => import('./bookprint/BookprintTab'));
 
 import {
   addToShelf,
@@ -35,7 +34,7 @@ import {
 } from './api/types';
 
 // Only personal areas need an account. Discover and book details are open to visitors.
-const PROTECTED_TABS: NavTab[] = ['library', 'insights', 'settings', 'gifts', 'bookprint'];
+const PROTECTED_TABS: NavTab[] = ['library', 'insights', 'settings', 'gifts'];
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('home');
@@ -408,13 +407,6 @@ export default function App() {
             onSelectBook={handleSelectBook}
           />
         );
-
-      case 'bookprint':
-        return session ? (
-          <Suspense fallback={<p className="text-sm text-[var(--color-muted)]">Loading Bookprint…</p>}>
-            <BookprintTab session={session} onGoToDiscover={() => setCurrentTab('home')} />
-          </Suspense>
-        ) : null;
 
       case 'gifts':
         return (
