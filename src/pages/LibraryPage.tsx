@@ -32,6 +32,9 @@ import { AddBookModal } from '../components/AddBookModal';
 import { MoodAfterPrompt } from '../components/MoodAfterPrompt';
 import { BeforeMoodField, useBeforeMood } from '../components/MoodPicker';
 import type { SessionMoodInput } from '../api';
+import { NumberField } from '../components/NumberField';
+import { pageReached } from '../utils/readingLog';
+import { clampInt, countedBookMinutes, MAX_BOOK_PAGES, MAX_SESSION_MINUTES, NOTES_MAX } from '../../shared/limits.ts';
 import {
   Clock,
   BookOpen,
@@ -95,6 +98,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   } | null>(null);
 
   const [inputPages, setInputPages] = useState<number>(0);
+  const [pagesNotice, setPagesNotice] = useState<string | null>(null);
   const [inputMinutes, setInputMinutes] = useState<number>(30);
   const [inputRating, setInputRating] = useState<number>(0);
   const [inputNotes, setInputNotes] = useState<string>('');
@@ -191,7 +195,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
   const openLoggingModal = (item: ShelfItem, book: Book) => {
     setLoggingItem({ shelfItem: item, book });
-    setInputPages(item.pagesRead);
+    setInputPages(clampInt(item.pagesRead, 0, clampInt(book.pages, 1, MAX_BOOK_PAGES, 300)));
+    setPagesNotice(null);
     setInputMinutes(30);
     setInputRating(item.rating || 0);
     setInputNotes(item.notes || '');
@@ -245,6 +250,10 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     const { book } = await addCustomBook(data);
     setCatalog((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
   };
+
+  const isLoggingFinished = loggingItem?.shelfItem.shelf === 'finished';
+  const pagesBefore = loggingItem ? pageReached(loggingItem.shelfItem) : 0;
+  const loggingPages = clampInt(loggingItem?.book.pages, 1, MAX_BOOK_PAGES, 300);
 
   // Compute shelf counts for all 4 tabs
   const counts: Partial<Record<LibraryTabType, number>> = {
@@ -330,7 +339,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   getDiscoveredBooks().find((b) => b.id === item.bookId) ||
                   getFallbackBook(item.bookId, item.totalPages);
 
-                const percentage = Math.round((item.pagesRead / item.totalPages) * 100);
+                const percentage = Math.round((pageReached(item) / (item.totalPages || 300)) * 100);
+                const minutesLogged = countedBookMinutes(item, sessions);
 
                 return (
                   <div
@@ -409,10 +419,10 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                         {item.shelf !== 'want_to_read' && (
                           <div className="mt-4 max-w-lg">
                             <ProgressBar
-                              value={item.pagesRead}
+                              value={pageReached(item)}
                               max={item.totalPages}
                               label="Progress"
-                              subtext={`${item.pagesRead} of ${item.totalPages} pages (${percentage}%)`}
+                              subtext={`${pageReached(item)} of ${item.totalPages} pages (${percentage}%)`}
                               color={percentage >= 100 ? 'forest' : 'terracotta'}
                             />
                           </div>
@@ -441,17 +451,17 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                             <span className="italic">Unrated</span>
                           ) : null}
 
-                          {item.minutesRead > 0 && (
+                          {minutesLogged > 0 && (
                             <span className="flex items-center gap-1 font-mono tabular-nums">
                               <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                              {item.minutesRead} mins logged
+                              {minutesLogged} mins logged
                             </span>
                           )}
                         </div>
 
                         {/* Personal Reflection Note */}
                         {item.notes && (
-                          <p className="mt-2.5 text-xs text-[var(--color-ink)]/85 italic bg-[var(--color-line)]/30 p-2.5 rounded-[8px]">
+                          <p className="mt-2.5 text-xs text-[var(--color-ink)]/85 italic break-words bg-[var(--color-line)]/30 p-2.5 rounded-[8px]">
                             &ldquo;{item.notes}&rdquo;
                           </p>
                         )}
@@ -540,41 +550,61 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
               <BeforeMoodField state={progressBeforeMood} />
 
-              {/* Pages Read Input */}
+              {/* Page reached. A finished book has no page to reach: this is reading it again. */}
+              {isLoggingFinished ? (
+                <p className="text-xs text-[var(--color-muted)] leading-relaxed p-3 rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)]">
+                  <span className="font-semibold text-[#2F6B4F]">You&rsquo;ve finished this book.</span> This session will be saved as reading it
+                  again. Not finished yet? Move it back to Currently Reading first.
+                </p>
+              ) : (
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                  Pages read (up to {loggingItem.book.pages})
+                  Page you've reached (of {loggingPages})
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={loggingItem.book.pages}
+                  <NumberField
+                    aria-label="Page you've reached"
+                    max={loggingPages}
                     value={inputPages}
-                    onChange={(e) => setInputPages(Number(e.target.value))}
+                    onChange={setInputPages}
+                    limitMessage={`This book has ${loggingPages} pages.`}
+                    onLimit={setPagesNotice}
                     className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
                   />
                   <button
                     type="button"
-                    onClick={() => setInputPages(loggingItem.book.pages)}
+                    onClick={() => {
+                      setInputPages(loggingPages);
+                      setPagesNotice(null);
+                    }}
                     className="text-xs text-[#2F6B4F] font-medium whitespace-nowrap px-2 py-1 rounded bg-[#2F6B4F]/10 cursor-pointer"
                   >
-                    Finished!
+                    Mark as finished
                   </button>
                 </div>
+                <p role="status" className={`text-[11px] ${pagesNotice ? 'text-[#B8472C]' : 'text-[var(--color-muted)]'}`}>
+                  {pagesNotice ||
+                    (inputPages > pagesBefore
+                      ? `${inputPages - pagesBefore} new ${inputPages - pagesBefore === 1 ? 'page' : 'pages'} in this session.`
+                      : inputPages < pagesBefore
+                      ? `You were on page ${pagesBefore}. Saving moves you back to page ${inputPages}.`
+                      : 'No new pages: only your time and mood will be logged.')}
+                </p>
               </div>
+              )}
 
               {/* Minutes Logged */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                  Minutes in this session
+                  Minutes in this session (up to {MAX_SESSION_MINUTES})
                 </label>
-                <input
-                  type="number"
-                  min={0}
+                <NumberField
+                  aria-label="Minutes in this session"
+                  max={MAX_SESSION_MINUTES}
                   step={5}
                   value={inputMinutes}
-                  onChange={(e) => setInputMinutes(Number(e.target.value))}
+                  onChange={setInputMinutes}
+                  limitMessage={`One session can be up to ${MAX_SESSION_MINUTES} minutes (12 hours).`}
                   className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
                 />
               </div>
@@ -615,11 +645,18 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
               {/* Personal Notes */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                  Notes & takeaways
-                </label>
+                <div className="flex items-center justify-between text-xs text-[var(--color-muted)]">
+                  <label htmlFor="progress-notes" className="font-semibold uppercase tracking-wider">
+                    Notes & takeaways
+                  </label>
+                  <span className="text-[11px] font-mono">
+                    {inputNotes.length}/{NOTES_MAX}
+                  </span>
+                </div>
                 <textarea
+                  id="progress-notes"
                   rows={3}
+                  maxLength={NOTES_MAX}
                   value={inputNotes}
                   onChange={(e) => setInputNotes(e.target.value)}
                   placeholder="Memorable quotes, thoughts, or reflections..."

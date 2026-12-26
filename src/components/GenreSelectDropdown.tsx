@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { BookOpen, Check, ChevronDown, Search, X, AlertCircle } from 'lucide-react';
+import { SEARCH_MAX } from '../../shared/limits.ts';
 
 export interface GenreCategory {
   category: string;
@@ -268,6 +269,7 @@ export const GenreSelectDropdown: React.FC<GenreSelectDropdownProps> = ({
               <input
                 ref={searchInputRef}
                 type="text"
+                maxLength={SEARCH_MAX}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search genres (e.g. Fiction, Philosophy, Mystery)..."

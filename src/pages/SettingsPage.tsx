@@ -23,6 +23,8 @@ import {
   Mail,
 } from 'lucide-react';
 import { errorSummary } from '../../shared/redact.ts';
+import { NumberField } from '../components/NumberField';
+import { BIO_MAX, clampInt, LOCATION_MAX, MAX_ANNUAL_BOOKS, PROFILE_NAME_MAX } from '../../shared/limits.ts';
 
 interface SettingsPageProps {
   preferences: UserPreferences;
@@ -45,6 +47,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [primaryLanguage, setPrimaryLanguage] = useState<BookLanguage>('English');
   const [favoriteGenre, setFavoriteGenre] = useState('Literary Fiction');
   const [annualGoal, setAnnualGoal] = useState<number>(12);
+  const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [photoURL, setPhotoURL] = useState<string | null>(null);
 
   // Status & loading indicators
@@ -69,7 +72,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           setLocation(prof.location || '');
           setPrimaryLanguage(prof.primaryLanguage || 'English');
           setFavoriteGenre(prof.favoriteGenre || 'Literary Fiction');
-          setAnnualGoal(prof.annualGoal || 12);
+          setAnnualGoal(clampInt(prof.annualGoal || 12, 1, MAX_ANNUAL_BOOKS, 12));
           setPhotoURL(prof.photoURL || session.photoURL || null);
         }
       } catch (err) {
@@ -129,7 +132,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         location: location.trim(),
         primaryLanguage,
         favoriteGenre: favoriteGenre.trim(),
-        annualGoal: Math.max(1, Math.min(365, Number(annualGoal) || 12)),
+        annualGoal: annualGoal,
         photoURL,
       });
 
@@ -290,6 +293,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <input
                   id="profile-name"
                   type="text"
+                  maxLength={PROFILE_NAME_MAX}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Maya Sen"
@@ -312,6 +316,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <input
                     id="profile-location"
                     type="text"
+                    maxLength={LOCATION_MAX}
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     placeholder="e.g. Bengaluru, India"
@@ -359,26 +364,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <span className="absolute left-3 text-[var(--color-muted)] pointer-events-none">
                     <Target className="w-4 h-4" />
                   </span>
-                  <input
+                  <NumberField
                     id="profile-goal"
-                    type="number"
+                    required
                     min={1}
-                    max={365}
+                    max={MAX_ANNUAL_BOOKS}
                     value={annualGoal}
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
-                      if (!digits) {
-                        setAnnualGoal(1);
-                        return;
-                      }
-                      const num = parseInt(digits, 10);
-                      setAnnualGoal(Math.max(1, Math.min(365, num)));
-                    }}
+                    onChange={setAnnualGoal}
+                    limitMessage={`The most is ${MAX_ANNUAL_BOOKS} books a year.`}
+                    onLimit={setGoalNotice}
                     className="w-full rounded-[8px] border border-[var(--color-line)] bg-[var(--color-paper)] pl-9 pr-3.5 py-2.5 text-sm text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-ink)] transition-colors"
                   />
                 </div>
-                <span className="block text-[11px] text-[var(--color-muted)]">
-                  Limit: 1 to 365 books per year
+                <span role="status" className={`block text-[11px] ${goalNotice ? 'text-[#B8472C]' : 'text-[var(--color-muted)]'}`}>
+                  {goalNotice || `Limit: 1 to ${MAX_ANNUAL_BOOKS} books per year`}
                 </span>
               </div>
 
@@ -400,13 +399,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     Short Bio
                   </label>
                   <span className="text-[11px] text-[var(--color-muted)] font-mono">
-                    {bio.length}/200
+                    {bio.length}/{BIO_MAX}
                   </span>
                 </div>
                 <textarea
                   id="profile-bio"
                   rows={3}
-                  maxLength={200}
+                  maxLength={BIO_MAX}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Share a short note about your reading tastes, current interests, or reading habits..."

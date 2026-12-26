@@ -36,6 +36,7 @@ import { BookCard } from '../components/BookCard';
 import { PersonalRows } from '../components/PersonalRows';
 import { QuoteCarousel } from '../components/QuoteCarousel';
 import { useVoiceInput } from '../components/useVoiceInput';
+import { clipText, MOOD_REQUEST_MAX } from '../../shared/limits.ts';
 
 interface HomePageProps {
   userPreferences: UserPreferences;
@@ -127,7 +128,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [recentMoods, setRecentMoods] = useState<RecentMood[]>([]);
   const requestIdRef = useRef(0);
   // Spoken moods land in the box, after anything already typed, for the reader to check before searching.
-  const voice = useVoiceInput((text) => setPrompt((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text)));
+  const voice = useVoiceInput((text) => setPrompt((prev) => clipText(`${prev.trim()} ${text}`, MOOD_REQUEST_MAX)));
   const isVoiceActive = voice.status !== 'idle';
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
@@ -393,6 +394,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <textarea
             id="mood-input"
             rows={2}
+            maxLength={MOOD_REQUEST_MAX}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {

@@ -3,6 +3,8 @@ import { ReadingSession, Book, ShelfItem } from '../api/types';
 import { BookCover } from './BookCover';
 import { Button } from './Button';
 import { MoodPair } from './MoodPicker';
+import { isReadAgain } from '../utils/readingLog';
+import { countedMinutes, countedPages } from '../../shared/limits.ts';
 import {
   Calendar,
   Clock,
@@ -40,8 +42,8 @@ export const ReadingHistorySection: React.FC<ReadingHistorySectionProps> = ({
 
   // Calculate summary metrics
   const totalSessions = sessions.length;
-  const totalPagesRead = sessions.reduce((acc, s) => acc + (s.pagesRead || 0), 0);
-  const totalMinutes = sessions.reduce((acc, s) => acc + (s.durationMinutes || 0), 0);
+  const totalPagesRead = sessions.reduce((acc, s) => acc + countedPages(s), 0);
+  const totalMinutes = sessions.reduce((acc, s) => acc + countedMinutes(s), 0);
   const totalHours = (totalMinutes / 60).toFixed(1);
 
   const handleDelete = async (sessionId: string) => {
@@ -200,6 +202,15 @@ export const ReadingHistorySection: React.FC<ReadingHistorySectionProps> = ({
           {filteredSessions.map((session) => {
             const book = catalog.find((b) => b.id === session.bookId);
             const isDeleting = deletingId === session.id;
+            const shelfItem = shelves.find((s) => s.bookId === session.bookId);
+            const pagesLabel =
+              countedPages(session) !== session.pagesRead
+                ? 'Pages not counted (too large)'
+                : session.pagesRead > 0
+                ? `+${session.pagesRead} pages`
+                : isReadAgain(session, shelfItem, sessions)
+                ? 'Read again'
+                : null;
 
             return (
               <div
@@ -233,7 +244,7 @@ export const ReadingHistorySection: React.FC<ReadingHistorySectionProps> = ({
                       {session.durationMinutes > 0 && (
                         <span className="flex items-center gap-1 font-mono">
                           <Clock className="w-3 h-3 text-[var(--color-muted)]" />
-                          {session.durationMinutes} mins
+                          {countedMinutes(session) ? `${session.durationMinutes} mins` : 'Time not counted (too large)'}
                         </span>
                       )}
                       <MoodPair before={session.moodBefore} after={session.moodAfter} />
@@ -252,7 +263,7 @@ export const ReadingHistorySection: React.FC<ReadingHistorySectionProps> = ({
                     {session.notes && (
                       <p className="text-xs text-[var(--color-ink)]/85 italic bg-[var(--color-paper)] p-2 rounded-[6px] mt-1.5 flex items-start gap-1.5 border border-[var(--color-line)]/50">
                         <FileText className="w-3 h-3 text-[var(--color-muted)] shrink-0 mt-0.5" />
-                        <span>“{session.notes}”</span>
+                        <span className="min-w-0 break-words">“{session.notes}”</span>
                       </p>
                     )}
                   </div>
@@ -261,9 +272,11 @@ export const ReadingHistorySection: React.FC<ReadingHistorySectionProps> = ({
                 {/* Badges & Actions */}
                 <div className="flex items-center gap-3 self-end sm:self-center shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-[var(--color-line)]/50 w-full sm:w-auto justify-between sm:justify-end">
                   <div className="text-right">
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-[8px] bg-[#2F6B4F]/10 text-[#2F6B4F] text-xs font-mono font-bold">
-                      +{session.pagesRead} pages
-                    </span>
+                    {pagesLabel && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-[8px] bg-[#2F6B4F]/10 text-[#2F6B4F] text-xs font-mono font-bold">
+                        {pagesLabel}
+                      </span>
+                    )}
                   </div>
 
                   <button

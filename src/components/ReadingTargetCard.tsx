@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { ReadingPlan } from '../api/types';
 import { Button } from './Button';
+import { NumberField } from './NumberField';
+import { clampInt, MAX_ANNUAL_BOOKS, MAX_DAILY_PAGES } from '../../shared/limits.ts';
 import {
   Target,
   Edit3,
@@ -23,12 +25,8 @@ interface ReadingTargetCardProps {
   onSavePlan: (updatedPlan: Partial<ReadingPlan>) => Promise<void>;
 }
 
-// Strict reader boundaries to prevent infinity / overflow
-export const MIN_ANNUAL_BOOKS = 1;
-export const MAX_ANNUAL_BOOKS = 365; // 1 book every day of the year
-
-export const MIN_DAILY_PAGES = 1;
-export const MAX_DAILY_PAGES = 500; // ~12 hours of non-stop reading
+const MIN_ANNUAL_BOOKS = 1;
+const MIN_DAILY_PAGES = 1;
 
 const PRESET_GOALS = [
   { count: 6, label: 'Bi-monthly', description: 'Gentle pace' },
@@ -130,66 +128,16 @@ export const ReadingTargetCard: React.FC<ReadingTargetCardProps> = ({
     setIsCustomMode(true);
   };
 
-  // Strictly bounded numeric handler for books
-  const handleBooksInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBooksInputChange = (books: number) => {
     setIsCustomMode(true);
-    // Extract numbers only, maximum 3 digits
-    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 3);
-    if (!digitsOnly) {
-      setBooksGoal(1);
-      const computedDaily = Math.max(MIN_DAILY_PAGES, Math.round((1 * 280) / 365));
-      setPagesPerDayGoal(computedDaily);
-      return;
-    }
-    const val = parseInt(digitsOnly, 10);
-    const clampedBooks = Math.max(MIN_ANNUAL_BOOKS, Math.min(MAX_ANNUAL_BOOKS, val));
-    setBooksGoal(clampedBooks);
-
+    setBooksGoal(books);
     // Auto-sync daily pages with the new books goal so pace updates in real time
-    const computedDaily = Math.max(
-      MIN_DAILY_PAGES,
-      Math.min(MAX_DAILY_PAGES, Math.round((clampedBooks * 280) / 365))
-    );
-    setPagesPerDayGoal(computedDaily);
-
-    if (val > MAX_ANNUAL_BOOKS) {
-      showTempLimitNotice(`Maximum limit reached: ${MAX_ANNUAL_BOOKS} books/year`);
-    } else {
-      setLimitNotice(null);
-    }
+    setPagesPerDayGoal(clampInt((books * 280) / 365, MIN_DAILY_PAGES, MAX_DAILY_PAGES));
   };
 
-  const handleBooksInputBlur = () => {
-    setBooksGoal((prev) =>
-      Math.max(MIN_ANNUAL_BOOKS, Math.min(MAX_ANNUAL_BOOKS, prev || 1))
-    );
-  };
-
-  // Strictly bounded numeric handler for pages
-  const handlePagesInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePagesInputChange = (pages: number) => {
     setIsCustomMode(true);
-    // Extract numbers only, maximum 3 digits (up to 500)
-    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 3);
-    if (!digitsOnly) {
-      setPagesPerDayGoal(1);
-      return;
-    }
-    const val = parseInt(digitsOnly, 10);
-    if (val > MAX_DAILY_PAGES) {
-      setPagesPerDayGoal(MAX_DAILY_PAGES);
-      showTempLimitNotice(`Maximum limit reached: ${MAX_DAILY_PAGES} pages/day`);
-    } else if (val < MIN_DAILY_PAGES) {
-      setPagesPerDayGoal(MIN_DAILY_PAGES);
-    } else {
-      setPagesPerDayGoal(val);
-      setLimitNotice(null);
-    }
-  };
-
-  const handlePagesInputBlur = () => {
-    setPagesPerDayGoal((prev) =>
-      Math.max(MIN_DAILY_PAGES, Math.min(MAX_DAILY_PAGES, prev || 1))
-    );
+    setPagesPerDayGoal(pages);
   };
 
   const handleAdjustBooks = (delta: number) => {
@@ -437,15 +385,15 @@ export const ReadingTargetCard: React.FC<ReadingTargetCardProps> = ({
                     </button>
 
                     <div className="relative flex-1">
-                      <input
+                      <NumberField
                         id="custom-books-goal"
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        maxLength={3}
+                        required
+                        min={MIN_ANNUAL_BOOKS}
+                        max={MAX_ANNUAL_BOOKS}
                         value={booksGoal}
                         onChange={handleBooksInputChange}
-                        onBlur={handleBooksInputBlur}
+                        limitMessage={`Maximum limit reached: ${MAX_ANNUAL_BOOKS} books/year`}
+                        onLimit={setLimitNotice}
                         className="w-full rounded-[8px] border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-2 text-sm text-[var(--color-ink)] text-center font-bold font-serif focus:outline-none focus:border-[var(--color-ink)]"
                       />
                     </div>
@@ -493,15 +441,15 @@ export const ReadingTargetCard: React.FC<ReadingTargetCardProps> = ({
                     </button>
 
                     <div className="relative flex-1">
-                      <input
+                      <NumberField
                         id="custom-daily-pages"
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        maxLength={3}
+                        required
+                        min={MIN_DAILY_PAGES}
+                        max={MAX_DAILY_PAGES}
                         value={pagesPerDayGoal}
                         onChange={handlePagesInputChange}
-                        onBlur={handlePagesInputBlur}
+                        limitMessage={`Maximum limit reached: ${MAX_DAILY_PAGES} pages/day`}
+                        onLimit={setLimitNotice}
                         className="w-full rounded-[8px] border border-[var(--color-line)] bg-[var(--color-card)] px-3 py-2 text-sm text-[var(--color-ink)] text-center font-bold font-serif focus:outline-none focus:border-[var(--color-ink)]"
                       />
                     </div>

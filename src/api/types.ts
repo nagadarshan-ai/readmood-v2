@@ -96,6 +96,8 @@ export interface ShelfItem {
   notes?: string;
   startedAt?: string;
   completedAt?: string;
+  /** Page reached before the book was moved to Finished by hand, so moving it back restores it. */
+  pagesBeforeFinished?: number | null;
   lastUpdated: string;
   /** ISO time of the last change; the newer copy wins when device data is merged. */
   updatedAt?: string;

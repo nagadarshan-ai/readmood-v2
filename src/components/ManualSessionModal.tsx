@@ -6,6 +6,9 @@ import { X, Calendar, BookOpen, Clock, Check, FileText } from 'lucide-react';
 import { BeforeMoodField, useBeforeMood } from './MoodPicker';
 import type { SessionMoodInput } from '../api';
 import { utcDay } from '../../shared/format.ts';
+import { NumberField } from './NumberField';
+import { pageReached } from '../utils/readingLog';
+import { MAX_BOOK_PAGES, MAX_SESSION_MINUTES, MIN_SESSION_DATE, NOTES_MAX } from '../../shared/limits.ts';
 
 interface ManualSessionModalProps {
   isOpen: boolean;
@@ -100,10 +103,11 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
     }
   };
 
+  const maxPages = Math.min(MAX_BOOK_PAGES, currentShelfItem?.totalPages || 300);
   const calculatedNewPage = currentShelfItem
     ? Math.min(
         currentShelfItem.totalPages,
-        (currentShelfItem.pagesRead || 0) + pagesRead
+        pageReached(currentShelfItem) + pagesRead
       )
     : pagesRead;
 
@@ -169,7 +173,7 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                     const authors = b ? b.authors.join(', ') : '';
                     return (
                       <option key={item.bookId} value={item.bookId}>
-                        {title} {authors ? `— by ${authors}` : ''} ({item.pagesRead}/{item.totalPages}p)
+                        {title} {authors ? `— by ${authors}` : ''} ({pageReached(item)}/{item.totalPages}p)
                       </option>
                     );
                   })}
@@ -200,8 +204,8 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                     {currentBook.authors.join(', ')}
                   </p>
                   <p className="text-[11px] text-[var(--color-muted)] font-mono mt-0.5">
-                    Current: {currentShelfItem.pagesRead} of {currentShelfItem.totalPages} pages (
-                    {Math.round((currentShelfItem.pagesRead / currentShelfItem.totalPages) * 100)}%)
+                    Current: {pageReached(currentShelfItem)} of {currentShelfItem.totalPages} pages (
+                    {Math.round((pageReached(currentShelfItem) / currentShelfItem.totalPages) * 100)}%)
                   </p>
                 </div>
               </div>
@@ -215,6 +219,7 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                 </label>
                 <input
                   type="date"
+                  min={MIN_SESSION_DATE}
                   max={utcDay()}
                   value={sessionDate}
                   onChange={(e) => setSessionDate(e.target.value)}
@@ -228,12 +233,14 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                   <Clock className="w-3.5 h-3.5" /> Duration (minutes)
                 </label>
                 <div className="space-y-1">
-                  <input
-                    type="number"
+                  <NumberField
+                    aria-label="Duration in minutes"
                     min={1}
-                    max={720}
+                    max={MAX_SESSION_MINUTES}
+                    step={5}
                     value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                    onChange={setDurationMinutes}
+                    limitMessage={`One session can be up to ${MAX_SESSION_MINUTES} minutes (12 hours).`}
                     className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono"
                     required
                   />
@@ -265,17 +272,20 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                 </label>
                 {currentShelfItem && (
                   <span className="text-[11px] text-[var(--color-muted)] font-mono">
-                    Advances to p. {calculatedNewPage} ({Math.round((calculatedNewPage / currentShelfItem.totalPages) * 100)}%)
+                    {currentShelfItem.shelf === 'finished'
+                      ? 'Already finished: reading it again'
+                      : `Advances to p. ${calculatedNewPage} (${Math.round((calculatedNewPage / currentShelfItem.totalPages) * 100)}%)`}
                   </span>
                 )}
               </div>
 
-              <input
-                type="number"
+              <NumberField
+                aria-label="Pages read in this session"
                 min={1}
-                max={currentShelfItem ? currentShelfItem.totalPages : 1000}
+                max={maxPages}
                 value={pagesRead}
-                onChange={(e) => setPagesRead(Number(e.target.value))}
+                onChange={setPagesRead}
+                limitMessage={`This book has ${maxPages} pages.`}
                 className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono text-base font-bold"
                 required
               />
@@ -301,11 +311,18 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
 
             {/* Session Notes / Reflection */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5" /> Session notes & memorable passages (optional)
-              </label>
+              <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
+                <label htmlFor="session-notes" className="font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" /> Session notes & memorable passages (optional)
+                </label>
+                <span className="text-[11px] font-mono">
+                  {notes.length}/{NOTES_MAX}
+                </span>
+              </div>
               <textarea
+                id="session-notes"
                 rows={2}
+                maxLength={NOTES_MAX}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Key thoughts, quotes, chapter reflections..."

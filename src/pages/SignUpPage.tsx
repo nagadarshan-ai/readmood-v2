@@ -11,6 +11,7 @@ import { track } from '../api/analytics';
 import { UserSession } from '../api/types';
 import { LANGUAGE_NAMES } from '../../shared/languages.ts';
 import { TermsPrivacyModal } from '../components/TermsPrivacyModal';
+import { AVOID_TOPIC_MAX, EMAIL_MAX, FAVORITE_BOOK_MAX, PASSWORD_MAX, PROFILE_NAME_MAX } from '../../shared/limits.ts';
 
 interface SignUpPageProps {
   onSuccess: (session: UserSession) => void;
@@ -322,6 +323,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
               </label>
               <input
                 id="signup-name"
+                maxLength={PROFILE_NAME_MAX}
                 type="text"
                 required
                 value={name}
@@ -338,6 +340,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
               </label>
               <input
                 id="signup-email"
+                maxLength={EMAIL_MAX}
                 type="email"
                 required
                 value={email}
@@ -355,6 +358,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
               <div className="relative">
                 <input
                   id="signup-password"
+                  maxLength={PASSWORD_MAX}
                   type={showPassword ? 'text' : 'password'}
                   required
                   minLength={8}
@@ -472,6 +476,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
               <div className="flex gap-2">
                 <input
                   id="fav-books"
+                  maxLength={FAVORITE_BOOK_MAX}
                   type="text"
                   value={bookInput}
                   onChange={(e) => setBookInput(e.target.value)}
@@ -529,6 +534,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
               <div className="flex gap-2">
                 <input
                   id="avoid-topics"
+                  maxLength={AVOID_TOPIC_MAX}
                   type="text"
                   value={avoidInput}
                   onChange={(e) => setAvoidInput(e.target.value)}

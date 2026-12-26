@@ -17,6 +17,7 @@ import {
   parseActionParams,
   passwordStrength,
 } from '../../shared/authAction';
+import { PASSWORD_MAX } from '../../shared/limits.ts';
 
 /**
  * ReadMood's own page for Firebase email links (password reset, email verification,
@@ -253,6 +254,7 @@ const ResetForm: React.FC<{
           <div className="relative">
             <input
               id="new-password"
+              maxLength={PASSWORD_MAX}
               type={show ? 'text' : 'password'}
               autoComplete="new-password"
               autoFocus
@@ -290,6 +292,7 @@ const ResetForm: React.FC<{
           <div className="relative">
             <input
               id="confirm-password"
+              maxLength={PASSWORD_MAX}
               type={show ? 'text' : 'password'}
               autoComplete="new-password"
               value={confirm}

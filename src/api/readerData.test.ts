@@ -115,6 +115,14 @@ const empty = (): import('./migrateLegacy').DeviceData => ({
 const shelf = (bookId: string, extra: Record<string, unknown> = {}) => ({ id: `s-${bookId}`, bookId, shelf: 'want_to_read', pagesRead: 0, totalPages: 100, minutesRead: 0, lastUpdated: 'x', ...extra }) as any;
 const sess = (id: string, extra: Record<string, unknown> = {}) => ({ id, bookId: 'b', pagesRead: 5, durationMinutes: 10, date: '2026-11-01', createdAt: '2026-11-01', ...extra }) as any;
 
+describe('impossible numbers saved on the device before there were limits', () => {
+  it('are left out of what is uploaded, so the rules accept it', () => {
+    const local = { ...empty(), shelves: [shelf('b', { minutesRead: 7.6e26 })], sessions: [sess('bad', { durationMinutes: 7.6e26 }), sess('good')] };
+    const writes = mig.planWrites('alice', local, remote());
+    expect(writes.map((w) => w.data.minutesRead ?? w.data.durationMinutes)).toEqual([10, 0, 10]);
+  });
+});
+
 describe('reading the old unscoped keys', () => {
   it('reads every legacy key and removes them all, including plan and search-cache families', () => {
     local.setItem('readmood_local_shelves_v2', JSON.stringify([shelf('b1')]));

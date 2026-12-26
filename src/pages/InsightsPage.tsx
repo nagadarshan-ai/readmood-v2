@@ -17,6 +17,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { utcDay } from '../../shared/format.ts';
+import { pageReached } from '../utils/readingLog';
+import { countedBookMinutes, countedMinutes, countedPages } from '../../shared/limits.ts';
 
 interface InsightsPageProps {
   onSelectBook?: (book: Book) => void;
@@ -76,12 +78,12 @@ export const InsightsPage: React.FC<InsightsPageProps> = () => {
 
   // Compute real metrics from live user data
   const finishedCount = shelves.filter((s) => s.shelf === 'finished').length;
-  const totalPagesReadFromShelves = shelves.reduce((acc, curr) => acc + (curr.pagesRead || 0), 0);
-  const totalPagesReadFromSessions = sessions.reduce((acc, curr) => acc + (curr.pagesRead || 0), 0);
+  const totalPagesReadFromShelves = shelves.reduce((acc, curr) => acc + pageReached(curr), 0);
+  const totalPagesReadFromSessions = sessions.reduce((acc, curr) => acc + countedPages(curr), 0);
   const totalPagesRead = Math.max(totalPagesReadFromShelves, totalPagesReadFromSessions);
 
-  const totalMinutesFromShelves = shelves.reduce((acc, curr) => acc + (curr.minutesRead || 0), 0);
-  const totalMinutesFromSessions = sessions.reduce((acc, curr) => acc + (curr.durationMinutes || 0), 0);
+  const totalMinutesFromShelves = shelves.reduce((acc, curr) => acc + countedBookMinutes(curr, sessions), 0);
+  const totalMinutesFromSessions = sessions.reduce((acc, curr) => acc + countedMinutes(curr), 0);
   const totalMinutesRead = Math.max(totalMinutesFromShelves, totalMinutesFromSessions);
 
   // Dynamic Annual Goal from Reading Plan

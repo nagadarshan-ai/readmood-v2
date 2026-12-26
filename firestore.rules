@@ -63,6 +63,30 @@ service cloud.firestore {
         && d.timestamp is string;
     }
 
+    // ---- Size limits --------------------------------------------------------
+    // Keep in sync with shared/limits.ts. A value saved before the limits existed
+    // may stay as it is (`unchanged`), so that document can still be updated.
+
+    function unchanged(field) {
+      return resource != null && field in resource.data
+        && request.resource.data[field] == resource.data[field];
+    }
+
+    function numberUpTo(field, max) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is number
+          && request.resource.data[field] >= 0
+          && request.resource.data[field] <= max)
+        || unchanged(field);
+    }
+
+    function textUpTo(field, max) {
+      return !(field in request.resource.data)
+        || request.resource.data[field] == null
+        || (request.resource.data[field] is string && request.resource.data[field].size() <= max)
+        || unchanged(field);
+    }
+
     function isValidSession(d) {
       return d.keys().hasOnly(['id', 'bookId', 'pagesRead', 'durationMinutes', 'date', 'notes', 'createdAt',
                                'moodBefore', 'moodAfter', 'moodSource', 'helped', 'attrs'])
@@ -144,13 +168,21 @@ service cloud.firestore {
 
       // Bookshelves and reading progress
       match /shelf/{bookId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && numberUpTo('minutesRead', 100000)
+          && numberUpTo('pagesRead', 20000)
+          && numberUpTo('totalPages', 20000)
+          && textUpTo('notes', 10000);
       }
 
       // Reading sessions log (includes Mood Memory fields — owner-only, never shared)
       match /sessions/{sessionId} {
         allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId) && isValidSession(request.resource.data);
+        allow create, update: if isOwner(userId) && isValidSession(request.resource.data)
+          && numberUpTo('durationMinutes', 1440)
+          && numberUpTo('pagesRead', 20000)
+          && textUpTo('notes', 10000);
       }
 
       // Mood Memory insights cache (derived from sessions; safe to delete any time)
@@ -208,7 +240,8 @@ service cloud.firestore {
           && request.resource.data.id == bookId
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
-          && request.resource.data.title.size() <= 300;
+          && request.resource.data.title.size() <= 300
+          && numberUpTo('pages', 20000);
       }
 
       // Profile photo uploaded in Settings (a resized JPEG data URL), kept out of
@@ -226,7 +259,10 @@ service cloud.firestore {
 
       // Annual reading plans
       match /plans/{year} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && numberUpTo('booksGoal', 365)
+          && numberUpTo('pagesPerDayGoal', 500);
       }
 
       // Sharing and privacy settings
