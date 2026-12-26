@@ -8,6 +8,7 @@ import { fetchWithTimeout } from './net.ts';
 import { HttpError } from './http.ts';
 import { askSarvam, CHAT_TIMEOUT_MS, isSarvamAvailable, isSarvamConfigured, translateWithSarvam } from './sarvam.ts';
 import { isSameBook } from './bookMatch.ts';
+import { checkMatches, judge, PRISM_TIMEOUT_MS } from './prism.ts';
 import { getLanguage, Language, languageAskedFor, languageFromCode, LanguageName } from '../shared/languages.ts';
 import { CATALOG_BOOKS } from '../src/api/catalog.ts';
 import {
@@ -90,6 +91,17 @@ function looksLikeFiction(categories: string[], title: string): boolean {
   return !NONFICTION_HINTS.test(text);
 }
 
+/** What a catalogue really says about a book, without the defaults the app fills in for display. */
+interface CatalogueFacts {
+  source: string;
+  subjects: string[];
+  firstPublished?: number;
+  description?: string;
+}
+/** Kept beside the books rather than on them, so it isn't sent to the browser. */
+const catalogueFacts = new WeakMap<object, CatalogueFacts>();
+const factsOf = (book: object): CatalogueFacts => catalogueFacts.get(book) ?? { source: 'The library catalogue', subjects: [] };
+
 /** Canonical Google Books page for one volume (never a search URL). */
 export function googleBooksVolumeUrl(volumeId: string): string {
   return `https://books.google.com/books?id=${encodeURIComponent(volumeId)}`;
@@ -126,7 +138,7 @@ export function normalizeGoogleBooksVolume(item: any): any | null {
   const palette = getPalette(title + item.id);
   const infoLink = googleBooksVolumeUrl(item.id);
 
-  return {
+  const book = {
     id: `gb_${item.id}`,
     title,
     authors,
@@ -151,6 +163,12 @@ export function normalizeGoogleBooksVolume(item: any): any | null {
     ratingsCount,
     source: 'google_books',
   };
+  catalogueFacts.set(book, {
+    source: 'Google Books',
+    subjects: Array.isArray(info.categories) ? info.categories.map(String) : [],
+    description: description ? description.slice(0, 600) : undefined,
+  });
+  return book;
 }
 
 /**
@@ -202,7 +220,7 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
   const palette = getPalette(title + keyId);
   const infoLink = workKey ? `https://openlibrary.org${workKey}` : '';
 
-  return {
+  const book = {
     id: `ol_${keyId}`,
     title,
     authors,
@@ -228,6 +246,13 @@ function normalizeOpenLibraryDoc(doc: any, language?: Language): any | null {
     ratingsCount,
     source: 'open_library',
   };
+  catalogueFacts.set(book, {
+    source: 'The library catalogue',
+    subjects: subjectsOf(doc),
+    firstPublished: typeof doc.first_publish_year === 'number' ? doc.first_publish_year : undefined,
+    description: doc.first_sentence ? `First sentence: ${description.slice(0, 300)}` : undefined,
+  });
+  return book;
 }
 
 // ----------------------------------------------------
@@ -517,12 +542,18 @@ function shelfLine({ doc, book }: { doc: any; book: any }, index: number): strin
 }
 
 /** The reason shown for a book Sarvam doesn't know: only what the catalogue lists. Empty when that says nothing. */
-function catalogueReason(doc: any): string {
-  const subjects = subjectsOf(doc).slice(0, 3);
+function catalogueReason({ source, subjects, firstPublished }: CatalogueFacts): string {
   if (subjects.length === 0) return '';
-  const year = doc.first_publish_year ? `, first published in ${doc.first_publish_year}` : '';
-  return `The library catalogue lists this book under: ${subjects.join('; ')}${year}.`;
+  const year = firstPublished ? `, first published in ${firstPublished}` : '';
+  return `${source} lists this book under: ${subjects.slice(0, 3).join('; ')}${year}.`;
 }
+
+/** What replaces a doubtful reason. The book stays, so there is always something true to say. */
+function plainReason(facts: CatalogueFacts): string {
+  const year = facts.firstPublished ? `, first published in ${facts.firstPublished},` : '';
+  return catalogueReason(facts) || `${facts.source} lists this book${year} but says little about it.`;
+}
+
 const SHELF_SIZE = 60;
 /** A language with fewer literature entries than this gets its other books too. */
 const SMALL_SHELF = 20;
@@ -576,7 +607,7 @@ Return ONLY compact JSON: {"books": [{"number": 1, "known": true, "reason": "...
   const recs = chosen.slice(0, 8).flatMap((c: any) => {
     const listed = shelf[Number(c?.number) - 1];
     if (!listed) return [];
-    const reason = (c.known === true && String(c.reason || '').trim()) || catalogueReason(listed.doc);
+    const reason = (c.known === true && String(c.reason || '').trim()) || catalogueReason(factsOf(listed.book));
     return reason ? [recommendation(listed.book, 'Good match', reason)] : [];
   });
   return inTheirEditions(recs, language, search.deadline);
@@ -596,6 +627,48 @@ async function inTheirEditions(recs: any[], language: Language, deadline: number
   ).catch(() => []); // the work's own title will do
   const books = new Map(docs.map((doc) => normalizeOpenLibraryDoc(doc, language)).filter(Boolean).map((book) => [book.id, book]));
   return recs.map((r) => ({ ...r, book: books.get(r.book.id) ?? r.book }));
+}
+
+/** Time kept after the Prism check to translate reasons. */
+const TRANSLATE_MS = 4_000;
+
+/** A test search can wait longer, to see how long Prism really takes. */
+const SCORING_TIMEOUT_MS = 8_000;
+
+/**
+ * Has Prism check every book against the reader's request. 'act' removes poor
+ * fits, swaps doubtful reasons for catalogue facts and labels each book by its
+ * fit. 'score' changes none of that: it only adds what Prism said and what
+ * 'act' would have done. Without an answer in time the books stay as they are.
+ */
+async function withCheckedMatches(recs: any[], { mood, avoid, deadline }: Search, mode: PrismMode): Promise<any[]> {
+  const started = Date.now();
+  const timeoutMs = Math.min(mode === 'score' ? SCORING_TIMEOUT_MS : PRISM_TIMEOUT_MS, deadline - Date.now() - TRANSLATE_MS);
+  if (timeoutMs < 500) return recs;
+  const checks = await checkMatches(
+    { mood, avoid },
+    recs.map(({ book, reason }) => {
+      const facts = factsOf(book);
+      return {
+        title: book.title,
+        authors: book.authors.slice(0, 2),
+        details: { ...facts, subjects: facts.subjects.slice(0, 8) },
+        reason: reason === catalogueReason(facts) ? undefined : reason,
+      };
+    }),
+    timeoutMs
+  );
+  const tookMs = Date.now() - started;
+  if (!checks) return recs;
+  return recs.flatMap((rec, i) => {
+    const careful = rec.book.language !== 'English' || OTHER_SCRIPT.test(mood) || OTHER_SCRIPT.test(rec.reason);
+    const verdict = judge(checks[i], careful);
+    if (mode === 'score') return [{ ...rec, prism: { ...checks[i], ...verdict, checkedReason: rec.reason, tookMs } }];
+    if (!verdict.keep) return [];
+    const reason = verdict.doubtReason ? plainReason(factsOf(rec.book)) : rec.reason;
+    const label = verdict.matchLabel ? { matchLabel: verdict.matchLabel, fitChecked: true } : {};
+    return [{ ...rec, ...label, reason, whyItFits: [reason] }];
+  });
 }
 
 const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;
@@ -643,7 +716,7 @@ export async function pickAndVerify12Books(
   avoid: string[] = [],
   shownBookIds: string[] = [],
   filters: DiscoverFilters = DEFAULT_FILTERS,
-  { localReasons = true }: PickOptions = {}
+  { localReasons = true, prism }: PickOptions = {}
 ): Promise<any[]> {
   if (!isSarvamConfigured()) return [];
   if (!isSarvamAvailable()) throw picksUnavailable();
@@ -682,7 +755,7 @@ export async function pickAndVerify12Books(
     );
     if (!repeat && !shownBookIds.includes(rec.book.id)) results.push(rec);
   }
-  const recs = results.slice(0, 12);
+  const recs = (prism ? await withCheckedMatches(results, search, prism) : results).slice(0, 12);
 
   return localReasons ? localizeReasons(recs, deadline) : recs;
 }
@@ -742,7 +815,12 @@ Return ONLY compact JSON with 10 items: {"quotes": [{"quote": "...", "author": "
   return [];
 }
 
+/** See withCheckedMatches(). */
+type PrismMode = 'score' | 'act';
+
 export interface PickOptions {
+  /** Off by default: readers' searches don't use Prism until its answers have been reviewed. */
+  prism?: PrismMode;
   /** Write the reasons in the filter's language. Off for gifts, which don't show them. */
   localReasons?: boolean;
 }
@@ -767,7 +845,7 @@ export async function getPipelineRecommendations(
   filters: DiscoverFilters = DEFAULT_FILTERS,
   options: PickOptions = {}
 ): Promise<PipelinePayload> {
-  const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}`;
+  const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}${options.prism ? `__prism_${options.prism}` : ''}`;
   const cached = pipelineCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return { ...cached.data, cached: true };

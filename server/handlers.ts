@@ -97,6 +97,8 @@ const PipelineBodySchema = z.object({
   shownBookIds: stringList(300, 120, 'last').default([]),
   filters: z.unknown().optional(),
   moodContext: z.unknown().optional(),
+  /** Test searches only (scripts/try-prism-live.ts): adds Sarvam Prism's scores to each book. The app never sends it. */
+  scoreMatches: z.literal(true).optional().catch(undefined),
 });
 
 /** POST /api/quotes body. */
@@ -145,6 +147,9 @@ export const pipelineHandler = route(['POST'], async (req, res) => {
   }
   // Each search can call Sarvam and the book APIs: per-IP cap, shared across instances.
   await rateLimit({ key: `pipeline:${clientIp(req)}`, limit: 60, windowSeconds: 600, message: 'Too many searches. Please wait a few minutes.' });
+  if (body.scoreMatches) {
+    await rateLimit({ key: `prism:${clientIp(req)}`, limit: 20, windowSeconds: 600, message: 'Too many test searches. Please wait a few minutes.' });
+  }
   // Mood Memory: only for a verified reader, using lifts re-read from their own
   // sessions server-side. Runs alongside the (shared, cached) recommendations and
   // never fails the search.
@@ -163,7 +168,8 @@ export const pipelineHandler = route(['POST'], async (req, res) => {
       userRequest,
       body.avoid,
       body.shownBookIds,
-      sanitizeFilters(body.filters)
+      sanitizeFilters(body.filters),
+      body.scoreMatches ? { prism: 'score' } : {}
     ),
     liftsPromise,
   ]);

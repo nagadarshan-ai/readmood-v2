@@ -84,6 +84,10 @@ If the reader has used Mood Memory before ("this kind of book made me feel bette
 
 If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.
 
+### On trial: Sarvam Prism
+
+Sarvam Prism can answer two yes/no questions about each book: does it suit what the reader asked for, and is the reason given for it true? (`server/prism.ts`) Readers' searches don't use it yet. A test search sent by `scripts/try-prism-live.ts` returns the same books with Prism's scores beside them, to decide whether it should remove poor fits and wrong reasons.
+
 ## In one line
 
 Mood → AI suggests 12 books → Google Books / Open Library check them → filter → personalize → show. If anything breaks, the app falls back to its own catalogue, once it has books.
