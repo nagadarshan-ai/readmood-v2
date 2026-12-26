@@ -9,9 +9,9 @@ const reader: Bookprint = { kind: 'reader', name: null, books: 24, minutes: 3910
 
 describe('bookprintMessage', () => {
   it('says what the reader felt and read', () => {
-    expect(bookprintMessage(mood, 'en')).toBe('I felt stressed, and ReadMood gave me Malgudi Days. What do you read when you feel this way? #Bookprint');
-    expect(bookprintMessage(finished, 'en')).toBe('I finished Malgudi Days! 256 pages in 6 hr 30 min. What should I read next? #Bookprint');
-    expect(bookprintMessage(reader, 'en')).toBe('24 books and 65 hr of reading on ReadMood. What kind of reader are you? #Bookprint');
+    expect(bookprintMessage(mood, 'en')).toBe('I felt stressed, and ReadMood gave me Malgudi Days. What do you read when you feel this way?\n\nMade with ReadMood #Bookprint');
+    expect(bookprintMessage(finished, 'en')).toBe('I read Malgudi Days! 256 pages in 6 hr 30 min. What should I read next?\n\nMade with ReadMood #Bookprint');
+    expect(bookprintMessage(reader, 'en')).toBe('24 books and 65 hr of reading on ReadMood. What kind of reader are you?\n\nMade with ReadMood #Bookprint');
   });
 
   it('leaves out what is hidden, in every language', () => {
@@ -25,17 +25,22 @@ describe('bookprintMessage', () => {
     expect(bookprintMessage({ ...mood, mood: null }, 'en')).not.toMatch(/felt|feel/i);
   });
 
-  it('fits a post on X, where a link takes 23 characters', () => {
-    for (const { id } of MESSAGE_LANGUAGES) for (const print of [mood, finished, reader]) expect(bookprintMessage(print, id).length).toBeLessThan(250);
+  it('puts the reader’s own thoughts in place of the question', () => {
+    expect(bookprintMessage(finished, 'en', ' Loved every page. ')).toBe('I read Malgudi Days! 256 pages in 6 hr 30 min. Loved every page.\n\nMade with ReadMood #Bookprint');
+  });
+
+  it('says they read a book only when they did', () => {
+    expect(bookprintMessage(mood, 'en')).not.toContain('I read');
+  });
+
+  it('has no link', () => {
+    for (const { id } of MESSAGE_LANGUAGES) for (const print of [mood, finished, reader]) expect(bookprintMessage(print, id)).not.toMatch(/https?:|vercel/);
   });
 });
 
-it('sends the message and the link to each site', () => {
-  const link = 'https://readmood-v2.vercel.app/b/abc';
+it('opens each site with the whole message', () => {
   for (const site of ['WhatsApp', 'LinkedIn', 'X'] as const) {
-    const url = new URL(postHref(site, 'Tea & books #Bookprint', link));
-    expect(url.searchParams.get('text')).toContain('Tea & books #Bookprint');
-    expect([...url.searchParams.values()].join(' ')).toContain(link);
+    expect(new URL(postHref(site, 'Tea & books\n\n#Bookprint')).searchParams.get('text')).toBe('Tea & books\n\n#Bookprint');
   }
 });
 

@@ -16,19 +16,11 @@ vi.mock('./firebaseAdmin.ts', () => ({
 }));
 
 const { FakeFirestore } = await import('./testing/fakeFirestore.ts');
-const { BOOKPRINT_ROUTES, bookprintRouter, jpegSize } = await import('./bookprints.ts');
+const { BOOKPRINT_ROUTES, bookprintRouter } = await import('./bookprints.ts');
 const { setSpaShellLoader } = await import('./gifts/preview.ts');
 const { resetMemoryRateLimits } = await import('./security.ts');
 
-/** The start of a real JPEG: an APP0 block, then the size. */
-function jpeg(width = 1200, height = 630, bytes = 200): Buffer {
-  const head = Buffer.from('ffd8ffe000104a46494600010100000100010000ffc0001108', 'hex');
-  const size = Buffer.alloc(4);
-  size.writeUInt16BE(height, 0);
-  size.writeUInt16BE(width, 2);
-  return Buffer.concat([head, size, Buffer.alloc(bytes)]);
-}
-const picture = jpeg().toString('base64');
+const JPEG = Buffer.from('ffd8ffe0', 'hex');
 
 async function call(route: string, opts: { method?: string; user?: string; id?: string; body?: unknown; ip?: string } = {}) {
   const out = { status: 0, body: undefined as any, headers: {} as Record<string, string> };
@@ -43,26 +35,29 @@ async function call(route: string, opts: { method?: string; user?: string; id?: 
   await bookprintRouter({ method: opts.method ?? 'GET', headers, query: { route, ...(opts.id ? { id: opts.id } : {}) }, body: opts.body }, res);
   return out;
 }
-const create = (body: object = {}, user = 'asha') => call('collection', { method: 'POST', user, body: { kind: 'mood', title: 'Malgudi Days', picture, ...body } });
+/** A link as the first version saved it. */
+async function saved(uid = 'asha', kind = 'mood', title: string | null = 'Malgudi Days') {
+  const id = `${uid}${kind}`.padEnd(22, 'x');
+  await h.store.collection('bookprints').doc(id).set({ uid, kind, title, createdAt: '2026-12-26T19:00:00Z', reportCount: 0, hidden: false });
+  await h.store.collection('bookprintPictures').doc(id).set({ jpeg: JPEG });
+  return id;
+}
 
 beforeEach(() => {
   h.store = new FakeFirestore();
   h.users.clear();
   for (const uid of ['asha', 'ravi']) h.users.set(uid, { uid, email: `${uid}@example.com`, email_verified: true, emailVerified: true } as unknown as VerifiedToken);
-  h.users.set('new', { uid: 'new', email: 'new@example.com', email_verified: false, emailVerified: false });
   resetMemoryRateLimits();
   setSpaShellLoader(async () => '<html><head><title>ReadMood</title></head><body></body></html>');
 });
 
 describe('Bookprint links', () => {
-  it('saves a picture, shows it to anyone, and deletes it when turned off', async () => {
-    const { status, body } = await create();
-    expect(status).toBe(201);
-    const { id } = body;
+  it('shows an old link to anyone, and deletes it when turned off', async () => {
+    const id = await saved();
     expect((await call('one', { id })).body).toEqual({ kind: 'mood', title: 'Malgudi Days' });
     const shown = await call('picture', { id });
     expect(shown.headers['Content-Type']).toBe('image/jpeg');
-    expect(shown.body.equals(jpeg())).toBe(true);
+    expect(shown.body.equals(JPEG)).toBe(true);
     const page = await call('page', { id });
     expect(page.status).toBe(200);
     expect(page.body).toContain(`/api/bookprints/${id}/picture`);
@@ -76,44 +71,27 @@ describe('Bookprint links', () => {
     expect((await call('collection', { user: 'asha' })).body).toEqual({ links: [] });
   });
 
-  it('is only for signed-in readers with a verified email', async () => {
-    expect((await call('collection', { method: 'POST', body: {} })).status).toBe(401);
-    expect((await create({}, 'new')).status).toBe(403);
-  });
-
-  it.each([
-    ['another size', jpeg(1080, 1350).toString('base64')],
-    ['a web page', Buffer.from('<script>alert(1)</script>'.repeat(9)).toString('base64')],
-    ['a cut-off file', jpeg().subarray(0, 12).toString('base64')],
-    ['a file over 400 KB', jpeg(1200, 630, 400 * 1024).toString('base64')],
-  ])('refuses %s', async (_, bad) => {
-    expect((await create({ picture: bad })).status).toBe(415);
+  it('makes no new links', async () => {
+    expect((await call('collection', { method: 'POST', user: 'asha', body: {} })).status).toBe(405);
   });
 
   it('lists and deletes only your own', async () => {
-    await create();
-    const other = (await create({ kind: 'reader', title: null }, 'ravi')).body.id;
+    await saved();
+    const other = await saved('ravi', 'reader', null);
     expect((await call('collection', { user: 'asha' })).body.links).toHaveLength(1);
     expect((await call('collection', { method: 'DELETE', user: 'asha' })).body.deleted).toBe(1);
     expect((await call('picture', { id: other })).status).toBe(200);
   });
 
   it('hides a picture after reports from three people', async () => {
-    const { id } = (await create()).body;
+    const id = await saved();
     const report = (ip: string) => call('report', { method: 'POST', id, ip, body: {} });
     for (const ip of ['203.0.113.1', '203.0.113.1', '203.0.113.2']) await report(ip);
     expect((await call('picture', { id })).status).toBe(200);
     await report('203.0.113.3');
     expect((await call('picture', { id })).status).toBe(404);
   });
-
-  it('allows 20 a day', async () => {
-    for (let i = 0; i < 20; i++) expect((await create()).status).toBe(201);
-    expect((await create()).status).toBe(429);
-  });
 });
-
-it('reads a JPEG’s size', () => expect(jpegSize(jpeg(640, 480))).toEqual({ width: 640, height: 480 }));
 
 it('vercel.json sends every Bookprint address to the router', () => {
   const { rewrites } = JSON.parse(readFileSync(resolve(__dirname, '../vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string }[] };

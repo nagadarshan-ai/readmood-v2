@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { giftFetch } from '../api/giftsPublic';
-import { LINK_PICTURE, linkText, type BookprintKind } from '../../shared/bookprint.ts';
+import { WIDE_PICTURE, linkText, type BookprintKind } from '../../shared/bookprint.ts';
 
 type View = { kind: BookprintKind; title: string | null } | 'loading' | 'missing';
 
@@ -48,8 +48,8 @@ export const BookprintPage: React.FC<{ id: string }> = ({ id }) => {
               <>
                 <img
                   src={`${path}/picture`}
-                  width={LINK_PICTURE.width}
-                  height={LINK_PICTURE.height}
+                  width={WIDE_PICTURE.width}
+                  height={WIDE_PICTURE.height}
                   alt={`Bookprint: ${text.title}`}
                   className="w-full h-auto rounded-[12px] bg-[var(--color-line)]"
                 />

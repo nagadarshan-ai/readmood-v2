@@ -3,12 +3,11 @@ import { getMood, type MoodId } from '../../shared/moodMemory/moods.ts';
 import { formatCount } from '../../shared/format.ts';
 import {
   coverPath,
-  LINK_PICTURE,
-  LINK_PICTURE_MAX_BYTES,
   printShape,
   readingTime,
   ridges,
   SITE_HOST,
+  WIDE_PICTURE,
   type Bookprint,
   type BookprintBook,
   type BookprintKind,
@@ -330,7 +329,7 @@ function drawReaderWords(ctx: Ctx, print: Extract<Bookprint, { kind: 'reader' }>
 
 const TITLE = { weight: 700, family: SERIF, lineHeight: 0.98 };
 
-/** 1200 × 630: what a link shows on WhatsApp, LinkedIn and X. */
+/** 1200 × 630, for WhatsApp, LinkedIn and X. */
 function drawWide(ctx: Ctx, print: Bookprint, shape: PrintShape, cover: ImageBitmap | null) {
   const colors = COLORS[print.kind];
   drawPrint(ctx, shape, 44, 80, 330, 470, colors.print);
@@ -395,19 +394,15 @@ async function loadFonts(): Promise<void> {
   await Promise.race([loading, new Promise((r) => setTimeout(r, 4000))]);
 }
 
-/** `wide` for links, `tall` for Instagram. */
+/** `tall` is for Instagram, `wide` for the others. */
 export type PictureShape = 'wide' | 'tall';
 export const PICTURE_SIZE: Record<PictureShape, { width: number; height: number }> = {
-  wide: LINK_PICTURE,
+  wide: WIDE_PICTURE,
   tall: { width: 1080, height: 1350 },
 };
 
-const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
-  new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), 'image/jpeg', quality)
-  );
-
-export async function drawBookprint(print: Bookprint, reader: string, shape: PictureShape, cover: ImageBitmap | null): Promise<Blob> {
+/** A picture to share, and to copy: browsers copy only PNG. */
+export async function drawBookprint(print: Bookprint, reader: string, shape: PictureShape, cover: ImageBitmap | null, type: 'image/jpeg' | 'image/png'): Promise<Blob> {
   await loadFonts();
   const canvas = document.createElement('canvas');
   Object.assign(canvas, PICTURE_SIZE[shape]);
@@ -416,8 +411,7 @@ export async function drawBookprint(print: Bookprint, reader: string, shape: Pic
   ctx.fillStyle = COLORS[print.kind].ground;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   (shape === 'wide' ? drawWide : drawTall)(ctx, print, printShape(print, reader), cover);
-  let blob = await toJpeg(canvas, 0.9);
-  // A detailed cover can make a link's picture too heavy for WhatsApp.
-  for (const quality of [0.8, 0.65]) if (blob.size > LINK_PICTURE_MAX_BYTES) blob = await toJpeg(canvas, quality);
-  return blob;
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), type, 0.92)
+  );
 }

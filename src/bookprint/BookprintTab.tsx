@@ -1,19 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Fingerprint } from 'lucide-react';
 import { subscribeToReadingSessions, subscribeToShelves } from '../api';
-import { bookprintUrl, createBookprint, deleteBookprint, listBookprints } from '../api/bookprints';
+import { bookprintUrl, deleteBookprint, listBookprints } from '../api/bookprints';
 import { getLastDiscoverMood } from '../api/discoverSettings';
 import type { ReadingSession, ShelfItem, UserSession } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import {
   BOOKPRINT_KINDS,
-  BOOKPRINT_MESSAGE_MAX,
   bookprintMessage,
-  LINK_PICTURE,
   linkText,
+  messageWords,
   MESSAGE_LANGUAGES,
   PLATFORMS,
   postHref,
+  THOUGHTS_MAX,
+  WIDE_PICTURE,
   type Bookprint,
   type BookprintBook,
   type BookprintKind,
@@ -24,6 +25,7 @@ import {
 import { countedBookMinutes } from '../../shared/limits.ts';
 import { isMoodId, MOODS, type MoodId } from '../../shared/moodMemory/moods.ts';
 import { drawBookprint, loadCover } from './draw';
+import { copyPicture, copyText, PASTE_KEYS, sharesPictures, showPasteStep } from './posting';
 import { readerFacts } from './readerFacts';
 
 const KINDS: Record<BookprintKind, { label: string; color: string; ink: string }> = {
@@ -39,7 +41,6 @@ const PLATFORM_COLOR: Record<Platform, string> = {
   X: '#1B1A17',
 };
 
-const FILE_NAME = 'bookprint.jpg';
 const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)] focus-visible:ring-offset-2';
 const FIELD = `w-full min-h-[44px] px-3 rounded-[10px] text-base sm:text-sm bg-[var(--color-card)] border border-[var(--color-line)] ${RING}`;
 
@@ -64,16 +65,17 @@ function likelyMood(bookId: string, sessions: ReadingSession[]): MoodId | null {
 
 interface Pictures {
   key: string;
-  wide: Blob;
+  wide: File;
   tall: File;
   url: string;
 }
 
 interface Posted {
   platform: Platform;
+  heading?: string;
   text: string;
-  /** The public page; Instagram has none. */
-  link?: string;
+  /** Offered on computers, where the picture isn't put in the post for them. */
+  save?: boolean;
   /** Set when the browser blocked the new window. */
   open?: string;
 }
@@ -93,17 +95,6 @@ const Switch: React.FC<{ label: string; on: boolean; onChange: (on: boolean) => 
   </button>
 );
 
-/** Copies text that may still be on its way. True only when it really was copied. */
-async function copyText(text: string | Promise<string>): Promise<boolean> {
-  try {
-    if (typeof text === 'string') await navigator.clipboard.writeText(text);
-    else await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void }> = ({ session, onGoToDiscover }) => {
   const [shelves, setShelves] = useState<ShelfItem[]>([]);
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
@@ -115,12 +106,11 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
   const [showNumbers, setShowNumbers] = useState(true);
   const [showName, setShowName] = useState(false);
   const [language, setLanguage] = useState<MessageLanguage>('en');
-  const [edit, setEdit] = useState({ from: '', text: '' });
+  /** By design and book, so words about one book never go out with another. */
+  const [thoughts, setThoughts] = useState<Record<string, string>>({});
   const [pictures, setPictures] = useState<Pictures | null>(null);
   const [failedKey, setFailedKey] = useState('');
   const [links, setLinks] = useState<BookprintLink[]>([]);
-  /** The link already made for exactly this picture, so a second post reuses it. */
-  const [made, setMade] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Platform | null>(null);
   const [posted, setPosted] = useState<Posted | null>(null);
   const [error, setError] = useState('');
@@ -175,9 +165,10 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
   }, [kind, item, itemMood, facts, sessions, firstName, showMood, showTime, showNumbers, showName]);
 
   const key = print ? JSON.stringify(print) : '';
-  const written = print ? bookprintMessage(print, language) : '';
-  // Anything newly hidden must leave the message too, so an edit lasts only until the wording changes.
-  const message = edit.from === written ? edit.text : written;
+  const thoughtsKey = `${kind}:${item?.bookId ?? ''}`;
+  const myThoughts = thoughts[thoughtsKey] ?? '';
+  const words = print && messageWords(print, language);
+  const message = print ? bookprintMessage(print, language, myThoughts) : '';
   const ready = pictures?.key === key ? pictures : null;
 
   useEffect(() => {
@@ -187,10 +178,12 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
     let url = '';
     (async () => {
       const cover = current.kind === 'reader' ? null : await loadCover(current.book);
-      const [wide, tall] = [await drawBookprint(current, session.uid, 'wide', cover), await drawBookprint(current, session.uid, 'tall', cover)];
+      // PNG for the wide one, because it is also copied.
+      const wide = await drawBookprint(current, session.uid, 'wide', cover, 'image/png');
+      const tall = await drawBookprint(current, session.uid, 'tall', cover, 'image/jpeg');
       if (!active) return;
       url = URL.createObjectURL(wide);
-      setPictures({ key, wide, tall: new File([tall], FILE_NAME, { type: 'image/jpeg' }), url });
+      setPictures({ key, wide: new File([wide], 'bookprint.png', { type: wide.type }), tall: new File([tall], 'bookprint.jpg', { type: tall.type }), url });
     })().catch((err) => {
       console.error('Bookprint failed:', err);
       if (active) setFailedKey(key);
@@ -203,71 +196,71 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
     };
   }, [key, session.uid]);
 
-  const postToInstagram = async ({ tall }: Pictures) => {
-    // Started before the share menu or the new tab, which take the focus away.
+  /** Phones: the share menu puts the picture itself in the post. */
+  const postFromPhone = async (platform: Platform, file: File) => {
+    // Started before the share menu, which takes the focus away.
     const copying = copyText(message);
-    const paste = async (then: string) => ((await copying) ? `Message copied. ${then}` : 'We couldn’t copy the message. Please copy it from the box above.');
-    if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [tall] })) {
-      // iPhones can drop the picture when text comes with it.
-      const text = /Android/i.test(navigator.userAgent) ? { text: message } : {};
-      await navigator.share({ files: [tall], ...text });
-      return setPosted({ platform: 'Instagram', text: await paste('If it’s missing from your post, press and hold there, then tap Paste.') });
-    }
+    // iPhones can drop the picture when text comes with it.
+    await navigator.share({ files: [file], ...(/Android/i.test(navigator.userAgent) ? { text: message } : {}) });
+    setPosted({
+      platform,
+      heading: 'Your picture is on its way',
+      text: (await copying)
+        ? 'Message copied. If it’s missing from your post, press and hold there, then tap Paste.'
+        : 'If your message is missing from the post, use Copy message below.',
+    });
+  };
+
+  const downloadForInstagram = async ({ tall }: Pictures) => {
+    // Copied before the new tab opens, because only the page in front can copy.
+    const copied = await copyText(message);
     const url = URL.createObjectURL(tall);
-    const a = Object.assign(document.createElement('a'), { href: url, download: FILE_NAME });
-    a.click();
+    Object.assign(document.createElement('a'), { href: url, download: tall.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     const opened = window.open('https://www.instagram.com/', '_blank');
     if (opened) opened.opener = null;
     setPosted({
       platform: 'Instagram',
-      text: `The tall picture is in your downloads. Add it to a new post. ${await paste('Paste it there.')}`,
+      text: `The tall picture is in your downloads. Add it to a new post. ${copied ? 'Message copied. Paste it there.' : 'We couldn’t copy the message. Please use Copy message below.'}`,
       open: opened ? undefined : 'https://www.instagram.com/',
     });
   };
 
-  const postLink = async (platform: Exclude<Platform, 'Instagram'>, { wide }: Pictures, current: Bookprint) => {
-    // The window has to open in the tap itself, or the browser blocks it.
-    const opened = window.open('', '_blank');
-    if (opened) {
-      opened.opener = null;
-      opened.document.title = `Opening ${platform}…`;
-    }
-    try {
-      const title = current.kind === 'reader' ? null : current.book.title;
-      const making = made[key] ? Promise.resolve(made[key]) : createBookprint(current.kind, title, wide);
-      const copying = platform === 'LinkedIn' ? copyText(making.then((id) => `${message} ${bookprintUrl(id)}`)) : null;
-      const id = await making;
-      if (!made[key]) {
-        setMade((before) => ({ ...before, [key]: id }));
-        setLinks((before) => [{ id, kind: current.kind, title, createdAt: new Date().toISOString() }, ...before]);
-      }
-      const link = bookprintUrl(id);
-      const href = postHref(platform, message, link);
-      if (opened && !opened.closed) opened.location.replace(href);
-      const next =
-        platform === 'WhatsApp'
-          ? 'Next, you choose a chat and press Send.'
-          : platform === 'X'
-            ? 'You press Post yourself.'
-            : (await copying)
-              ? 'You press Post yourself. We copied the message too, so you can paste it if LinkedIn opens empty.'
-              : 'You press Post yourself. If LinkedIn opens empty, copy the message here and paste it there.';
-      setPosted({ platform, text: next, link, open: opened ? undefined : href });
-    } catch (err) {
-      opened?.close();
-      throw err;
-    }
+  /**
+   * Computers: no site lets a web page attach a picture to a post. So the picture is copied,
+   * the site opens with the message written, and the reader pastes.
+   */
+  const openWithMessage = async (platform: Exclude<Platform, 'Instagram'>, { wide, url }: Pictures) => {
+    const pasteable = await copyPicture(wide);
+    const href = postHref(platform, message);
+    // Opened within the tap, or the browser blocks it.
+    const opened = window.open(pasteable ? '' : href, '_blank');
+    const shown = opened && pasteable ? showPasteStep(opened, platform, url) : null;
+    if (opened) opened.opener = null;
+    await shown;
+    if (shown && !opened?.closed) opened?.location.replace(href);
+    const send = platform === 'WhatsApp' ? 'press Send' : 'press Post';
+    const start = platform === 'WhatsApp' ? 'Choose a chat, click in the message' : 'Click in the post';
+    setPosted({
+      platform,
+      text: pasteable
+        ? `Your picture is copied. ${start} and press ${PASTE_KEYS} to add it, then ${send}.`
+        : `We couldn’t copy the picture. Save it here and add it to the post, then ${send}.`,
+      save: true,
+      open: opened ? undefined : href,
+    });
   };
 
   const post = async (platform: Platform) => {
-    if (!ready || !print || busy) return;
+    if (!ready || busy) return;
     setBusy(platform);
     setError('');
     setPosted(null);
     setCopied(false);
     try {
-      await (platform === 'Instagram' ? postToInstagram(ready) : postLink(platform, ready, print));
+      if (sharesPictures(ready.wide)) await postFromPhone(platform, platform === 'Instagram' ? ready.tall : ready.wide);
+      else if (platform === 'Instagram') await downloadForInstagram(ready);
+      else await openWithMessage(platform, ready);
     } catch (err) {
       // Closing the phone's share menu is not an error.
       if ((err as Error)?.name !== 'AbortError') setError((err as Error)?.message || 'That didn’t work. Please try again.');
@@ -281,15 +274,13 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
     try {
       await deleteBookprint(id);
       setLinks((before) => before.filter((l) => l.id !== id));
-      setMade((before) => Object.fromEntries(Object.entries(before).filter(([, madeId]) => madeId !== id)));
-      setPosted((before) => (before?.link === bookprintUrl(id) ? null : before));
       setLinksNote('Link turned off. It can take five minutes to stop everywhere.');
     } catch (err) {
       setLinksNote((err as Error).message);
     }
   };
 
-  const copyLink = async (link: string) => setCopied(await copyText(`${message} ${link}`));
+  const copyMessage = async () => setCopied(await copyText(message));
 
   return (
     <div className="space-y-6">
@@ -338,7 +329,7 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
           <div className="space-y-3">
             <div
               className="rounded-[10px] overflow-hidden bg-[var(--color-line)]/60"
-              style={{ aspectRatio: `${LINK_PICTURE.width} / ${LINK_PICTURE.height}` }}
+              style={{ aspectRatio: `${WIDE_PICTURE.width} / ${WIDE_PICTURE.height}` }}
             >
               {ready ? (
                 <img src={ready.url} alt={`Your Bookprint: ${KINDS[kind].label}`} className="w-full h-full" />
@@ -348,7 +339,7 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
                 </p>
               )}
             </div>
-            <p className="text-sm text-[var(--color-muted)]">This picture shows up wherever your link is posted. Instagram gets a tall one.</p>
+            <p className="text-sm text-[var(--color-muted)]">This is the picture in your post. Instagram gets a tall one.</p>
           </div>
 
           <div className="space-y-4 min-w-0">
@@ -388,7 +379,7 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="bookprint-message" className="text-sm font-semibold">Your message (you can change it)</label>
+                <h2 id="bookprint-message" className="text-sm font-semibold">Your message</h2>
                 <div role="group" aria-label="Message language" className="flex gap-1">
                   {MESSAGE_LANGUAGES.map(({ id, name }) => (
                     <button
@@ -404,15 +395,21 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
                   ))}
                 </div>
               </div>
-              <textarea
-                id="bookprint-message"
-                rows={4}
-                lang={language}
-                maxLength={BOOKPRINT_MESSAGE_MAX}
-                value={message}
-                onChange={(e) => setEdit({ from: written, text: e.target.value })}
-                className={`${FIELD} py-2 leading-relaxed resize-none`}
-              />
+              <div role="group" aria-labelledby="bookprint-message" lang={language} className="rounded-[10px] bg-[var(--color-card)] border border-[var(--color-line)] p-3 space-y-2 text-base sm:text-sm leading-relaxed">
+                <p>{words?.opening}</p>
+                <label htmlFor="bookprint-thoughts" lang="en" className="block font-semibold">Add your own thoughts</label>
+                <textarea
+                  id="bookprint-thoughts"
+                  rows={3}
+                  maxLength={THOUGHTS_MAX}
+                  placeholder={kind === 'finished' ? 'What did you like about it?' : kind === 'mood' ? 'Why does it fit your mood?' : 'What do you love reading?'}
+                  value={myThoughts}
+                  onChange={(e) => setThoughts({ ...thoughts, [thoughtsKey]: e.target.value })}
+                  className={`${FIELD} py-2 bg-[var(--color-paper)]! leading-relaxed resize-none`}
+                />
+                {!myThoughts.trim() && <p>{words?.question}</p>}
+                <p>{words?.signature}</p>
+              </div>
             </div>
 
             <div role="group" aria-label="Post your Bookprint" className="grid grid-cols-2 gap-2.5">
@@ -435,7 +432,7 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
               {error && <p className="font-medium text-[#B8472C]">{error}</p>}
               {posted && (
                 <div className="rounded-[10px] bg-[#2F6B4F]/10 p-3 space-y-1">
-                  <p className="font-semibold">{posted.open ? `Your browser blocked ${posted.platform}` : `${posted.platform} is open`}</p>
+                  <p className="font-semibold">{posted.open ? `Your browser blocked ${posted.platform}` : (posted.heading ?? `${posted.platform} is open`)}</p>
                   <p>{posted.text}</p>
                   <p className="flex flex-wrap gap-x-5">
                     {posted.open && (
@@ -443,24 +440,22 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
                         Open {posted.platform}
                       </a>
                     )}
-                    {posted.link && (
-                      <>
-                        <button type="button" onClick={() => copyLink(posted.link!)} className={`inline-flex items-center gap-1.5 min-h-[44px] font-semibold underline underline-offset-4 cursor-pointer ${RING}`}>
-                          {copied ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
-                          {copied ? 'Copied' : 'Copy message and link'}
-                        </button>
-                        <a href={posted.link} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center min-h-[44px] font-semibold underline underline-offset-4 ${RING}`}>
-                          See what a friend sees
-                        </a>
-                      </>
+                    {posted.save && ready && (
+                      <a href={ready.url} download={ready.wide.name} className={`inline-flex items-center min-h-[44px] font-semibold underline underline-offset-4 ${RING}`}>
+                        Save picture
+                      </a>
                     )}
+                    <button type="button" onClick={copyMessage} className={`inline-flex items-center gap-1.5 min-h-[44px] font-semibold underline underline-offset-4 cursor-pointer ${RING}`}>
+                      {copied ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                      {copied ? 'Copied' : 'Copy message'}
+                    </button>
                   </p>
                 </div>
               )}
             </div>
 
             <p className="text-sm text-[var(--color-muted)]">
-              Nothing is public until you tap WhatsApp, LinkedIn or X. Then anyone with the link can see the picture. You can turn the link off later.
+              Only you can see this until you post it.
             </p>
           </div>
         </div>
