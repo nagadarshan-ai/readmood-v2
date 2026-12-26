@@ -363,6 +363,16 @@ export async function deleteUserAccountAndData(): Promise<void> {
     }
   }
 
+  // Bookprint: turn off every link (server-only data).
+  try {
+    const { deleteAllBookprints } = await import('./bookprints');
+    await deleteAllBookprints();
+  } catch (err) {
+    if ((err as { status?: number })?.status !== 503) {
+      throw new Error('Could not remove your Bookprint links. Please try again before deleting your account.');
+    }
+  }
+
   const deleteSubcollection = async (sub: string) => {
     const colRef = collection(db, 'users', uid, sub);
     try {

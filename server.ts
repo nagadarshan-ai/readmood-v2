@@ -19,6 +19,8 @@ import { readFile } from 'fs/promises';
 import { guarded } from './server/guard.ts';
 import { transcribeHandler } from './server/transcribe.ts';
 import { speakHandler } from './server/speak.ts';
+import { coverHandler } from './server/cover.ts';
+import { BOOKPRINT_BODY_BYTES, BOOKPRINT_ROUTES } from './server/bookprints.ts';
 import { MAX_VOICE_BYTES } from './shared/voice.ts';
 import { cspReportHandler } from './server/cspReport.ts';
 import { localSecurityHeaders } from './server/localHeaders.ts';
@@ -33,6 +35,7 @@ const port = parseInt(process.env.PORT || '3000', 10);
 const isProd = process.env.NODE_ENV === 'production';
 
 // Same limits as the Vercel functions (server/guard.ts); bad JSON gets a plain 400, never a stack trace.
+app.use('/api/bookprints', express.json({ limit: BOOKPRINT_BODY_BYTES }));
 app.use(express.json({ limit: '64kb', type: ['application/json', 'application/csp-report', 'application/reports+json'] }));
 app.use('/api/transcribe', express.raw({ limit: MAX_VOICE_BYTES, type: 'application/octet-stream' }));
 app.use((err: any, _req: Request, res: Response, next: (e?: unknown) => void) => {
@@ -47,8 +50,8 @@ for (const [routePath, handler] of Object.entries(API_ROUTES)) {
 }
 
 // Vercel exposes dynamic path segments on req.query; do the same here.
-const withParams = (handler: HttpHandler) => {
-  const safe = guarded(handler);
+const withParams = (handler: HttpHandler, opts?: { maxBodyBytes?: number }) => {
+  const safe = guarded(handler, opts);
   return (req: Request, res: Response) => {
     (req as any).query = { ...req.query, ...req.params };
     return safe(req as any, res as any);
@@ -63,9 +66,14 @@ for (const { path: routePath, handler } of GIFT_ROUTES) {
 }
 app.get(GIFT_PAGE_ROUTE.path, withParams(GIFT_PAGE_ROUTE.handler));
 
+for (const { path: routePath, handler } of Object.values(BOOKPRINT_ROUTES)) {
+  app.all(routePath, withParams(handler, { maxBodyBytes: BOOKPRINT_BODY_BYTES }));
+}
+
 const safeTranscribe = guarded(transcribeHandler, { maxBodyBytes: MAX_VOICE_BYTES });
 app.all('/api/transcribe', (req: Request, res: Response) => safeTranscribe(req as any, res as any));
 app.all('/api/speak', plain(speakHandler));
+app.all('/api/cover', plain(coverHandler));
 
 // Analytics + admin (on Vercel: api/events.ts, api/admin-router.ts, api/cron/rollup.ts).
 app.all('/api/events', plain(eventsHandler));

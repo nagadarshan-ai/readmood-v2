@@ -21,6 +21,11 @@ const giftId =
   window.location.pathname.match(/^\/g\/([A-Za-z0-9_-]{1,64})\/?$/)?.[1] ??
   new URLSearchParams(window.location.search).get('g')?.match(/^[A-Za-z0-9_-]{1,64}$/)?.[0];
 
+// "/b/<id>" is a Bookprint link, with the same kind of fallback.
+const bookprintId =
+  window.location.pathname.match(/^\/b\/([A-Za-z0-9_-]{1,64})\/?$/)?.[1] ??
+  new URLSearchParams(window.location.search).get('b')?.match(/^[A-Za-z0-9_-]{1,64}$/)?.[0];
+
 if (/^\/admin\/?$/.test(window.location.pathname)) {
   // Admin dashboard: its own lazy chunks, never loaded on reader pages. The gate
   // shows the normal 404 page to anyone who isn't an admin.
@@ -31,6 +36,8 @@ if (/^\/admin\/?$/.test(window.location.pathname)) {
 } else if (giftId) {
   // Gift recipients get a small, separate bundle: no Firebase Auth or Firestore.
   import('./gift/RecipientApp').then(({ RecipientApp }) => root.render(<RecipientApp giftId={giftId} />));
+} else if (bookprintId) {
+  import('./bookprint/BookprintPage').then(({ BookprintPage }) => root.render(<BookprintPage id={bookprintId} />));
 } else {
   import('./App.tsx').then(({ default: App }) => root.render(<App />));
 }

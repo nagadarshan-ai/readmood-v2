@@ -52,6 +52,11 @@ Every `/api` function is wrapped by `guarded()`:
 | `GET /api/events?route=reader-id` | signed-in | — | 30 / h per reader (per instance) |
 | `POST /api/auth/email` | reset: public · verify: signed-in | zod | 10 / h per IP; 3 / h per email or reader |
 | `POST /api/csp-report` | public (browsers) | parsed defensively | 60 / 10 min per IP (per instance) |
+| `GET /api/cover` (book cover for a Bookprint) | public | Google Books, Open Library or ISBN id patterns; it never takes an address, and follows redirects only to the cover sites | 60 / 10 min per IP (per instance) |
+| `POST /api/bookprints` | verified email | zod; only a 1200 × 630 JPEG up to 400 KB; title moderation | 20 / day per reader |
+| `GET /api/bookprints` · `DELETE /api/bookprints` (account deletion) · `DELETE /api/bookprints/:id` | signed-in, own links only | id pattern | 240 · 5 · 120 / h per reader |
+| `GET /api/bookprints/:id` · `/picture` · `/b/:id` | public | id pattern | 120 · 300 · 300 / 10 min per IP (per instance) |
+| `POST /api/bookprints/:id/report` (the 3rd hides it) | public | id pattern | 10 / h per IP |
 | `POST /api/gifts/suggest` | verified email | zod | 40 / day per reader |
 | `POST /api/gifts` | verified email | zod + moderation | 10 / day per reader |
 | `GET /api/gifts` · `DELETE /api/gifts` (account deletion) | signed-in | — | 240 · 5 / h per reader |

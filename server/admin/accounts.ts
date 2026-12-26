@@ -14,6 +14,7 @@ import { registerReaderId } from '../analytics/handlers.ts';
 import { isAdminRole } from './auth.ts';
 import { isBrandedEmailConfigured, sendBrandedAuthEmail } from '../email/authEmail.ts';
 import { utcDay } from '../../shared/format.ts';
+import { purgeBookprints } from '../bookprints.ts';
 
 export interface AccountSummary {
   readerId: string;
@@ -134,13 +135,14 @@ async function deleteDocs(db: Firestore, q: FirebaseFirestore.Query): Promise<nu
 /**
  * Deletes the account and ALL its data: users/{uid} with every subcollection
  * (shelf, sessions, moods, insights, settings, plans, reader card, notifications,
- * private gift situations), gifts sent, gift drafts, the reader's pseudonymous
+ * private gift situations), gifts sent, gift drafts, Bookprint links, the reader's pseudonymous
  * analytics, Storage files under users/{uid}/ (when a bucket is configured),
  * and finally the Auth user.
  */
 export async function deleteReaderAccount(auth: Auth, db: Firestore, uid: string): Promise<{ giftsDeleted: number }> {
   const giftsDeleted = await deleteDocs(db, db.collection('gifts').where('senderUid', '==', uid));
   await deleteDocs(db, db.collection('giftDrafts').where('uid', '==', uid));
+  await purgeBookprints(db, uid);
   await db.recursiveDelete(db.collection('users').doc(uid));
   await purgeReaderAnalytics(db, uid);
 

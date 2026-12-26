@@ -19,6 +19,7 @@
     "test:e2e:deployed": "node tests/e2e/gift.deployed.e2e.mjs",
     "test:e2e:reader": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/readerData.e2e.mjs\"",
     "test:e2e:log": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/readingLog.e2e.mjs\"",
+    "test:e2e:bookprint": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/bookprint.e2e.mjs\"",
     "make-admin": "tsx scripts/make-admin.ts",
     "seed:analytics": "tsx scripts/seed-analytics.ts"
   },
