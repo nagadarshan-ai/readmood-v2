@@ -13,6 +13,7 @@ import { isSecondFactorRequired, resolveSecondFactor } from '../api/mfa';
 import { adminApi, AdminApiError, Me } from './adminApi';
 import { decideAdminGate } from '../../shared/admin/gate.ts';
 import './admin.css';
+import { PASSWORD_MAX } from '../../shared/limits.ts';
 
 const AdminDashboard = lazy(() => import('./AdminDashboard'));
 
@@ -147,7 +148,7 @@ const Reauth: React.FC<{ user: User; onDone: () => void }> = ({ user, onDone }) 
             }}
           >
             <label className="rm-label" htmlFor="rm-reauth-pw">Password</label>
-            <input id="rm-reauth-pw" className="rm-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input id="rm-reauth-pw" maxLength={PASSWORD_MAX} className="rm-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button className="rm-btn rm-btn-primary" disabled={busy || !password}>Continue</button>
           </form>
         )}

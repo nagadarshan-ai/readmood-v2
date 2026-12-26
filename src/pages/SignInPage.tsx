@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { signInWithEmail, signInWithGoogle, sendPasswordReset } from '../api';
 import { UserSession } from '../api/types';
+import { EMAIL_MAX, PASSWORD_MAX } from '../../shared/limits.ts';
 
 interface SignInPageProps {
   onSuccess: (session: UserSession) => void;
@@ -134,6 +135,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
               </label>
               <input
                 id="signin-email"
+                maxLength={EMAIL_MAX}
                 type="email"
                 required
                 value={email}
@@ -164,6 +166,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
               </div>
               <input
                 id="signin-password"
+                maxLength={PASSWORD_MAX}
                 type="password"
                 required
                 value={password}
@@ -206,6 +209,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             </label>
             <input
               id="reset-email"
+              maxLength={EMAIL_MAX}
               type="email"
               required
               value={email}

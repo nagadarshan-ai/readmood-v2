@@ -18,6 +18,7 @@
  * someone else. They are uploaded only when nothing says they belong to another
  * account (see ownership()); otherwise they are left unread, and removed after 30 days.
  */
+import { clampInt, countedBookMinutes, countedMinutes, countedPages, MAX_BOOK_MINUTES, MAX_BOOK_PAGES, STORED_NOTES_MAX } from '../../shared/limits.ts';
 import { collection, doc, DocumentReference, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { persist } from './syncStatus';
@@ -192,7 +193,7 @@ export function ownership(local: DeviceData, remote: Remote): 'mine' | 'foreign'
 const SESSION_KEYS = ['id', 'bookId', 'pagesRead', 'durationMinutes', 'date', 'notes', 'createdAt', 'moodBefore', 'moodAfter', 'moodSource', 'helped', 'attrs'] as const;
 const MOOD_KEYS = ['moodBefore', 'moodAfter', 'moodSource', 'helped'] as const;
 
-/** Only the fields the sessions rule accepts, with mood values checked. */
+/** Only the fields the sessions rule accepts, with mood values checked and impossible numbers left out. */
 export function cleanSession(s: ReadingSession): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of SESSION_KEYS) if ((s as unknown as Record<string, unknown>)[k] !== undefined && (s as unknown as Record<string, unknown>)[k] !== null) out[k] = (s as unknown as Record<string, unknown>)[k];
@@ -200,6 +201,19 @@ export function cleanSession(s: ReadingSession): Record<string, unknown> {
   if ('moodAfter' in out && !isMoodId(out.moodAfter)) delete out.moodAfter;
   if ('moodSource' in out && !['discover', 'manual'].includes(String(out.moodSource))) delete out.moodSource;
   if ('helped' in out && ![-1, 0, 1].includes(out.helped as number)) delete out.helped;
+  if ('durationMinutes' in out) out.durationMinutes = countedMinutes(s);
+  if ('pagesRead' in out) out.pagesRead = countedPages(s);
+  if (typeof out.notes === 'string') out.notes = out.notes.slice(0, STORED_NOTES_MAX);
+  return out;
+}
+
+/** A shelf book the shelf rule accepts: impossible numbers are recounted from the device's own sessions. */
+function cleanShelfItem(s: ShelfItem, sessions: ReadingSession[]): Record<string, unknown> {
+  const out = strip(s);
+  if ('totalPages' in out) out.totalPages = clampInt(s.totalPages, 0, MAX_BOOK_PAGES);
+  if ('pagesRead' in out) out.pagesRead = clampInt(s.pagesRead, 0, MAX_BOOK_PAGES);
+  if ('minutesRead' in out) out.minutesRead = Math.min(MAX_BOOK_MINUTES, countedBookMinutes(s, sessions));
+  if (typeof out.notes === 'string') out.notes = out.notes.slice(0, STORED_NOTES_MAX);
   return out;
 }
 
@@ -218,7 +232,7 @@ export function planWrites(uid: string, local: DeviceData, remote: Remote): Writ
   for (const s of local.shelves) {
     const r = remote.shelf.get(s.bookId);
     const lu = (s as ShelfItem & { updatedAt?: string }).updatedAt;
-    if (!r || newer(lu, r.updatedAt)) out.push({ path: [...u, 'shelf', s.bookId], data: strip(s) });
+    if (!r || newer(lu, r.updatedAt)) out.push({ path: [...u, 'shelf', s.bookId], data: cleanShelfItem(s, local.sessions) });
   }
   for (const s of local.sessions) {
     const r = remote.sessions.get(s.id);

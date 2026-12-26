@@ -7,6 +7,7 @@ import { InsightsPage } from './pages/InsightsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
 import { SignUpPage } from './pages/SignUpPage';
+import { FinishPrompt } from './components/FinishPrompt';
 import { BookDetailModal } from './components/BookDetailModal';
 import { readPendingClaim } from './api/giftsPublic';
 import { OPEN_GIFT_EVENT } from './gift/openGift';
@@ -473,6 +474,8 @@ export default function App() {
         currentShelf={selectedBook ? shelfMap[selectedBook.id] || 'want_to_read' : 'want_to_read'}
         isSaved={selectedBook ? savedBookIds.has(selectedBook.id) : false}
       />
+
+      <FinishPrompt />
 
       {giftComposer && (
         <Suspense fallback={null}>

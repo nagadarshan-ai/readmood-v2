@@ -135,6 +135,39 @@ describe('session validation', () => {
     await assertFails(setDoc(ref(), { ...moodSession, diagnosis: 'x' }));
   });
 
+  it('rejects impossible numbers and very long notes', async () => {
+    await assertFails(setDoc(ref(), { ...baseSession, durationMinutes: 7.6e26 }));
+    await assertFails(setDoc(ref(), { ...baseSession, durationMinutes: -5 }));
+    await assertFails(setDoc(ref(), { ...baseSession, durationMinutes: '30' }));
+    await assertFails(setDoc(ref(), { ...baseSession, pagesRead: 1e9 }));
+    await assertFails(setDoc(ref(), { ...baseSession, notes: 'x'.repeat(10001) }));
+    await assertSucceeds(setDoc(ref(), { ...baseSession, durationMinutes: 720, notes: 'x'.repeat(2000) }));
+  });
+
+  it('still lets Alice update documents saved before the limits', async () => {
+    const session = ref('sess-old');
+    const book = doc(aliceDb(), 'users', ALICE, 'shelf', 'book-old');
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), session.path), { ...baseSession, id: 'sess-old', durationMinutes: 7.6e26 });
+      await setDoc(doc(ctx.firestore(), book.path), { bookId: 'book-old', shelf: 'currently_reading', pagesRead: 5, totalPages: 100, minutesRead: 7.6e26 });
+    });
+    await assertSucceeds(updateDoc(session, { moodAfter: 'calm' }));
+    await assertSucceeds(updateDoc(book, { pagesRead: 20 }));
+    await assertFails(updateDoc(book, { minutesRead: 8.6e26 }));
+    await assertFails(updateDoc(book, { totalPages: 1e9 }));
+    await assertSucceeds(updateDoc(book, { minutesRead: 40 }));
+    await assertSucceeds(deleteDoc(session));
+  });
+
+  it('limits goals and custom book pages', async () => {
+    const plan = doc(aliceDb(), 'users', ALICE, 'plans', '2026');
+    await assertSucceeds(setDoc(plan, { year: '2026', booksGoal: 365, pagesPerDayGoal: 500 }));
+    await assertFails(setDoc(plan, { year: '2026', booksGoal: 366, pagesPerDayGoal: 9 }));
+    const custom = doc(aliceDb(), 'users', ALICE, 'customBooks', 'c1');
+    await assertSucceeds(setDoc(custom, { id: 'c1', title: 'Mine', pages: 5000 }));
+    await assertFails(setDoc(custom, { id: 'c1', title: 'Mine', pages: 1e9 }));
+  });
+
   it('lets Alice add an after-mood later and clear her mood fields', async () => {
     const r = doc(aliceDb(), 'users', ALICE, 'sessions', 'sess-1');
     await assertSucceeds(updateDoc(r, { moodAfter: 'content', helped: 0 }));

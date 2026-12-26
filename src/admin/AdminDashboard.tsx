@@ -14,6 +14,7 @@ import { adminApi, AdminApiError, AccountSummary, AuditEntry, HealthData, JobRun
 import { BarList, ChartFrame, DataTable, fmtCell, InfoTip, LineChart, MinGroupContext, NoDataContext, nothingToDraw, Skeleton, StatTile } from './charts';
 import { finishTotpEnrollment, hasTotp, startTotpEnrollment } from '../api/mfa';
 import { formatCount } from '../../shared/format.ts';
+import { EMAIL_MAX } from '../../shared/limits.ts';
 
 const HELP = {
   northStar: 'Readers who, in the last 7 days, marked a book “Fits my mood”, shelved a book, or logged a reading session.',
@@ -686,7 +687,7 @@ const AccountsSection: React.FC<{ onError: (e: unknown) => void; isOwner: boolea
           Reader ID or exact email
         </label>
         <Search className="rm-search-icon" size={18} strokeWidth={1.75} aria-hidden="true" />
-        <input id="rm-lookup" className="rm-input" placeholder="Reader ID (r_…) or exact email" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
+        <input id="rm-lookup" maxLength={EMAIL_MAX} className="rm-input" placeholder="Reader ID (r_…) or exact email" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
         <button className="rm-btn rm-btn-primary" disabled={busy || query.trim().length < 3}>
           Look up
         </button>
@@ -750,7 +751,7 @@ const AccountsSection: React.FC<{ onError: (e: unknown) => void; isOwner: boolea
               <label className="rm-label" htmlFor="rm-confirm">
                 Type <code>DELETE {account.readerId}</code> to confirm
               </label>
-              <input id="rm-confirm" className="rm-input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />
+              <input id="rm-confirm" maxLength={200} className="rm-input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />
               <div className="rm-actions">
                 <button className="rm-btn rm-btn-danger" disabled={busy || confirmText.trim() !== `DELETE ${account.readerId}`} onClick={remove}>
                   Delete permanently
@@ -805,7 +806,7 @@ const StaffCard: React.FC<{ onError: (e: unknown) => void }> = ({ onError }) => 
         <label className="rm-sr" htmlFor="rm-role-email">
           Email of the account
         </label>
-        <input id="rm-role-email" className="rm-input" type="email" placeholder="Their sign-in email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input id="rm-role-email" maxLength={EMAIL_MAX} className="rm-input" type="email" placeholder="Their sign-in email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <button className="rm-btn rm-btn-primary" disabled={busy || !email.includes('@')} onClick={change('admin')}>
           Make admin
         </button>
@@ -918,7 +919,7 @@ const SecuritySection: React.FC<{ user: User; serverSaysMfa: boolean }> = ({ use
           <label className="rm-label" htmlFor="rm-totp">
             6-digit code from the app
           </label>
-          <input id="rm-totp" className="rm-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <input id="rm-totp" maxLength={7} className="rm-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
           <button className="rm-btn rm-btn-primary" disabled={code.replace(/\s/g, '').length !== 6} onClick={finish}>
             Turn on
           </button>

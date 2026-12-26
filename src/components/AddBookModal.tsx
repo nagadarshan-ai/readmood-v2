@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { LANGUAGES, languageLabel } from '../../shared/languages.ts';
 import { Book, BookLanguage, ShelfItem, ShelfType } from '../api/types';
 import { BookCover } from './BookCover';
+import { NumberField } from './NumberField';
+import { AUTHOR_MAX, BOOK_TITLE_MAX, CATEGORY_MAX, MAX_CUSTOM_BOOK_PAGES, SEARCH_MAX } from '../../shared/limits.ts';
 import { Button } from './Button';
 import {
   X,
@@ -47,7 +49,7 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
   // Custom Book Form State
   const [customTitle, setCustomTitle] = useState('');
   const [customAuthor, setCustomAuthor] = useState('');
-  const [customPages, setCustomPages] = useState('250');
+  const [customPages, setCustomPages] = useState(250);
   const [customLanguage, setCustomLanguage] = useState<BookLanguage>('English');
   const [customCategory, setCustomCategory] = useState('Fiction');
   const [customShelf, setCustomShelf] = useState<ShelfType>('want_to_read');
@@ -99,7 +101,6 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
 
     const cleanTitle = customTitle.trim();
     const cleanAuthor = customAuthor.trim();
-    const pagesNum = parseInt(customPages, 10);
 
     if (!cleanTitle) {
       setCustomError('Please enter a book title.');
@@ -109,17 +110,13 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
       setCustomError('Please enter an author name.');
       return;
     }
-    if (isNaN(pagesNum) || pagesNum <= 0) {
-      setCustomError('Please enter a valid number of pages.');
-      return;
-    }
 
     setIsSavingCustom(true);
     try {
       await onAddCustomBook({
         title: cleanTitle,
         authors: [cleanAuthor],
-        pages: pagesNum,
+        pages: customPages,
         language: customLanguage,
         categories: [customCategory.trim() || 'General'],
         fiction: true,
@@ -129,7 +126,7 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
       // Reset form and close
       setCustomTitle('');
       setCustomAuthor('');
-      setCustomPages('250');
+      setCustomPages(250);
       onClose();
     } catch (err) {
       setCustomError((err as Error).message || 'Failed to save book.');
@@ -209,6 +206,7 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
                 <Search className="absolute left-3 w-4 h-4 text-[var(--color-muted)] pointer-events-none" />
                 <input
                   type="text"
+                  maxLength={SEARCH_MAX}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search by title, author, or genre..."
@@ -328,6 +326,7 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  maxLength={BOOK_TITLE_MAX}
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder="e.g. The God of Small Things"
@@ -343,6 +342,7 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  maxLength={AUTHOR_MAX}
                   value={customAuthor}
                   onChange={(e) => setCustomAuthor(e.target.value)}
                   placeholder="e.g. Arundhati Roy"
@@ -356,12 +356,13 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
                 <label className="block text-xs uppercase tracking-wider font-semibold text-[var(--color-muted)]">
                   Total Pages *
                 </label>
-                <input
-                  type="number"
+                <NumberField
+                  aria-label="Total pages"
                   min={1}
-                  max={5000}
+                  max={MAX_CUSTOM_BOOK_PAGES}
                   value={customPages}
-                  onChange={(e) => setCustomPages(e.target.value)}
+                  onChange={setCustomPages}
+                  limitMessage={`A book can have up to ${MAX_CUSTOM_BOOK_PAGES} pages.`}
                   placeholder="e.g. 340"
                   className="w-full rounded-[8px] border border-[var(--color-line)] bg-[var(--color-paper)] px-3 py-2 text-sm text-[var(--color-ink)] focus:outline-none focus:border-[var(--color-ink)]"
                   required
@@ -393,6 +394,7 @@ export const AddBookModal: React.FC<AddBookModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  maxLength={CATEGORY_MAX}
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
                   placeholder="e.g. Literary Fiction"

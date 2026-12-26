@@ -17,6 +17,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { utcDay } from '../../shared/format.ts';
+import { countsAsFinished, pagesCounted } from '../utils/readingLog';
+import { countedBookMinutes, countedMinutes, countedPages } from '../../shared/limits.ts';
 
 interface InsightsPageProps {
   onSelectBook?: (book: Book) => void;
@@ -75,13 +77,14 @@ export const InsightsPage: React.FC<InsightsPageProps> = () => {
   };
 
   // Compute real metrics from live user data
-  const finishedCount = shelves.filter((s) => s.shelf === 'finished').length;
-  const totalPagesReadFromShelves = shelves.reduce((acc, curr) => acc + (curr.pagesRead || 0), 0);
-  const totalPagesReadFromSessions = sessions.reduce((acc, curr) => acc + (curr.pagesRead || 0), 0);
+  const finishedCount = shelves.filter(countsAsFinished).length;
+  const readEarlierCount = shelves.filter((s) => s.finishedHow === 'read_earlier' && s.shelf === 'finished').length;
+  const totalPagesReadFromShelves = shelves.reduce((acc, curr) => acc + pagesCounted(curr), 0);
+  const totalPagesReadFromSessions = sessions.reduce((acc, curr) => acc + countedPages(curr), 0);
   const totalPagesRead = Math.max(totalPagesReadFromShelves, totalPagesReadFromSessions);
 
-  const totalMinutesFromShelves = shelves.reduce((acc, curr) => acc + (curr.minutesRead || 0), 0);
-  const totalMinutesFromSessions = sessions.reduce((acc, curr) => acc + (curr.durationMinutes || 0), 0);
+  const totalMinutesFromShelves = shelves.reduce((acc, curr) => acc + countedBookMinutes(curr, sessions), 0);
+  const totalMinutesFromSessions = sessions.reduce((acc, curr) => acc + countedMinutes(curr), 0);
   const totalMinutesRead = Math.max(totalMinutesFromShelves, totalMinutesFromSessions);
 
   // Dynamic Annual Goal from Reading Plan
@@ -162,7 +165,7 @@ export const InsightsPage: React.FC<InsightsPageProps> = () => {
         <div className="rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-5 flex flex-col justify-between shadow-xs">
           <div className="flex items-center justify-between text-[var(--color-muted)] mb-2">
             <span className="text-xs uppercase tracking-wider font-semibold">
-              Books this year
+              Read with ReadMood
             </span>
             <Trophy className="w-4 h-4 text-[#E8B431]" strokeWidth={1.5} />
           </div>
@@ -177,6 +180,11 @@ export const InsightsPage: React.FC<InsightsPageProps> = () => {
               ? '🎉 Annual reading goal accomplished!'
               : `${booksRemaining} more to reach your ${yearlyGoal}-book goal`}
           </p>
+          {readEarlierCount > 0 && (
+            <p className="text-[11px] text-[var(--color-muted)] mt-1">
+              Read earlier: <span className="font-semibold text-[var(--color-ink)]">{readEarlierCount}</span> (not in this year&rsquo;s goal)
+            </p>
+          )}
         </div>
 
         {/* Card 2: Pages this month read */}
