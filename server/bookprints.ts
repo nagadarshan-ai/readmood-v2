@@ -1,7 +1,7 @@
 /**
- * Bookprint links.
+ * Bookprint links that readers shared before the picture went straight into the post.
+ * No new ones are made. The old ones work until their reader turns them off.
  *
- *   POST   /api/bookprints               verified reader → save the picture, get a link (20/day)
  *   GET    /api/bookprints               reader → their own links
  *   DELETE /api/bookprints               reader → delete them all (account deletion)
  *   DELETE /api/bookprints/:id           reader → turn one link off (it is deleted)
@@ -11,34 +11,14 @@
  *   GET    /b/:id                        anyone → the app page, with the picture in its link preview
  *
  * On Vercel one function serves them all (api/bookprint-router.ts, ?route=…).
- *
- * The browser draws the picture, because it already has the fonts for every language a
- * title can be in. The server takes only a 1200 × 630 JPEG, and stores nothing about
- * what the reader hid: the kind, the book's title and the picture are all it gets.
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { z } from 'zod';
-import {
-  BOOKPRINT_KINDS,
-  BOOKPRINTS_PER_DAY,
-  LINK_PICTURE,
-  LINK_PICTURE_MAX_BYTES,
-  linkText,
-  type BookprintKind,
-  type BookprintLink,
-} from '../shared/bookprint.ts';
+import { linkText, type BookprintKind, type BookprintLink } from '../shared/bookprint.ts';
 import { GIFT_ID_PATTERN, REPORTS_TO_HIDE } from '../shared/gifts/config.ts';
-import { moderateText } from '../shared/gifts/safety.ts';
 import { getAdminFirestore } from './firebaseAdmin.ts';
-import { newId } from './gifts/service.ts';
 import { requestOrigin, sendAppPage } from './gifts/preview.ts';
-import { apiRoute, HttpError, queryParam, readJsonBody, type HttpHandler, type HttpRequest } from './http.ts';
-import { clientIp, enforceAppCheck, hashKey, rateLimit, requireUser, requireVerifiedUser } from './security.ts';
-
-const DAY = 24 * 60 * 60;
-
-/** The picture is sent as base64 inside JSON. */
-export const BOOKPRINT_BODY_BYTES = Math.ceil((LINK_PICTURE_MAX_BYTES * 4) / 3) + 4 * 1024;
+import { apiRoute, HttpError, queryParam, type HttpHandler, type HttpRequest } from './http.ts';
+import { clientIp, enforceAppCheck, hashKey, rateLimit, requireUser } from './security.ts';
 
 interface BookprintDoc {
   uid: string;
@@ -50,27 +30,6 @@ interface BookprintDoc {
 }
 
 const NOT_FOUND = () => new HttpError(404, 'This Bookprint isn’t available anymore.', 'bookprint_not_found');
-
-const CreateSchema = z.object({
-  kind: z.enum(BOOKPRINT_KINDS),
-  title: z.string().trim().max(300).nullish(),
-  picture: z.string().min(1).max(BOOKPRINT_BODY_BYTES).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-});
-
-/** Width and height from a JPEG's own header; null for anything that isn't a JPEG. */
-export function jpegSize(bytes: Buffer): { width: number; height: number } | null {
-  if (bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8) return null;
-  let at = 2;
-  while (at + 9 <= bytes.length) {
-    if (bytes[at] !== 0xff) return null;
-    const marker = bytes[at + 1];
-    if (marker >= 0xc0 && marker <= 0xc2) return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
-    const length = bytes.readUInt16BE(at + 2);
-    if (length < 2) return null;
-    at += 2 + length;
-  }
-  return null;
-}
 
 async function database(): Promise<Firestore> {
   const store = await getAdminFirestore();
@@ -109,34 +68,6 @@ export async function purgeBookprints(store: Firestore, uid: string): Promise<nu
 }
 
 const collection = apiRoute({
-  POST: async (req, res) => {
-    await enforceAppCheck(req, { signedIn: true });
-    const user = await requireVerifiedUser(req);
-    const body = CreateSchema.parse(readJsonBody(req));
-    const picture = Buffer.from(body.picture, 'base64');
-    const size = jpegSize(picture);
-    if (picture.length > LINK_PICTURE_MAX_BYTES || size?.width !== LINK_PICTURE.width || size.height !== LINK_PICTURE.height) {
-      throw new HttpError(415, 'That isn’t a Bookprint picture.', 'not_a_bookprint');
-    }
-    await rateLimit({
-      key: `bookprint-create:${user.uid}`,
-      limit: BOOKPRINTS_PER_DAY,
-      windowSeconds: DAY,
-      message: `You’ve made ${BOOKPRINTS_PER_DAY} links today. You can make more tomorrow.`,
-    });
-
-    const store = await database();
-    const id = newId();
-    // A real title can trip the word filter, so the link just goes without one.
-    const title = body.title && moderateText(body.title).ok ? body.title : null;
-    const doc: BookprintDoc = { uid: user.uid, kind: body.kind, title, createdAt: new Date().toISOString(), reportCount: 0, hidden: false };
-    const batch = store.batch();
-    batch.set(pictures(store).doc(id), { jpeg: picture });
-    batch.set(links(store).doc(id), doc);
-    await batch.commit();
-    return res.status(201).json({ id });
-  },
-
   GET: async (req, res) => {
     const user = await requireUser(req);
     await rateLimit({ key: `bookprint-list:${user.uid}`, limit: 240, windowSeconds: 3600 });

@@ -8,13 +8,11 @@ import { getMood, type MoodId } from './moodMemory/moods.ts';
 /** Printed on every picture. */
 export const SITE_HOST = 'readmood-v2.vercel.app';
 
-export const BOOKPRINT_MESSAGE_MAX = 500;
-export const BOOKPRINTS_PER_DAY = 20;
+/** The reader's own words, added to the ready-made message. */
+export const THOUGHTS_MAX = 300;
 
-/** The picture a link shows: 1200 × 630 is what WhatsApp, LinkedIn and X all display large. */
-export const LINK_PICTURE = { width: 1200, height: 630 } as const;
-/** WhatsApp skips a link's picture above 600 KB. */
-export const LINK_PICTURE_MAX_BYTES = 400 * 1024;
+/** WhatsApp, LinkedIn and X all show this shape large. */
+export const WIDE_PICTURE = { width: 1200, height: 630 } as const;
 
 export const BOOKPRINT_KINDS = ['mood', 'finished', 'reader'] as const;
 export type BookprintKind = (typeof BOOKPRINT_KINDS)[number];
@@ -39,7 +37,7 @@ export type Bookprint = { name: string | null } & (
   | { kind: 'reader'; books: number | null; minutes: number | null; mood: MoodId | null; languages: string[] }
 );
 
-/** One of the reader's own links, as the Bookprint tab lists it. */
+/** A public link made before the picture went straight into the post. They still work until turned off. */
 export interface BookprintLink {
   id: string;
   kind: BookprintKind;
@@ -95,59 +93,77 @@ const TIME: Record<MessageLanguage, (minutes: number) => string> = {
   kn: (min) => [min >= 60 && `${Math.floor(min / 60)} ಗಂಟೆ`, (min % 60 || min < 60) && `${min % 60} ನಿಮಿಷ`].filter(Boolean).join(' '),
 };
 
-function moodMessage(title: string, mood: MoodId | null, lang: MessageLanguage): string {
+/** The ready-made part, and a question to end on when the reader adds no thoughts. */
+interface Words {
+  opening: string;
+  question: string;
+}
+
+function moodWords(title: string, mood: MoodId | null, lang: MessageLanguage): Words {
   if (lang === 'hi') {
     return mood
-      ? `${FELT.hi[mood]}, और ReadMood ने मुझे ${title} दी। ऐसे दिन आप क्या पढ़ते हैं?`
-      : `ReadMood ने मुझे अगली किताब दी: ${title}। इसके बाद क्या पढ़ूँ?`;
+      ? { opening: `${FELT.hi[mood]}, और ReadMood ने मुझे ${title} दी।`, question: 'ऐसे दिन आप क्या पढ़ते हैं?' }
+      : { opening: `ReadMood ने मुझे अगली किताब दी: ${title}।`, question: 'इसके बाद क्या पढ़ूँ?' };
   }
   if (lang === 'kn') {
     return mood
-      ? `${FELT.kn[mood]}. ReadMood ನನಗೆ ${title} ಕೊಟ್ಟಿತು. ಇಂಥ ದಿನ ನೀವು ಏನು ಓದುತ್ತೀರಿ?`
-      : `ReadMood ನನಗೆ ಮುಂದಿನ ಪುಸ್ತಕ ಕೊಟ್ಟಿತು: ${title}. ಇದರ ನಂತರ ಏನು ಓದಲಿ?`;
+      ? { opening: `${FELT.kn[mood]}. ReadMood ನನಗೆ ${title} ಕೊಟ್ಟಿತು.`, question: 'ಇಂಥ ದಿನ ನೀವು ಏನು ಓದುತ್ತೀರಿ?' }
+      : { opening: `ReadMood ನನಗೆ ಮುಂದಿನ ಪುಸ್ತಕ ಕೊಟ್ಟಿತು: ${title}.`, question: 'ಇದರ ನಂತರ ಏನು ಓದಲಿ?' };
   }
   return mood
-    ? `I felt ${getMood(mood).label.toLowerCase()}, and ReadMood gave me ${title}. What do you read when you feel this way?`
-    : `ReadMood gave me ${title} as my next read. What should I read after it?`;
+    ? { opening: `I felt ${getMood(mood).label.toLowerCase()}, and ReadMood gave me ${title}.`, question: 'What do you read when you feel this way?' }
+    : { opening: `ReadMood gave me ${title} as my next read.`, question: 'What should I read after it?' };
 }
 
-function finishedMessage({ title, pages }: BookprintBook, minutes: number | null, lang: MessageLanguage): string {
+function finishedWords({ title, pages }: BookprintBook, minutes: number | null, lang: MessageLanguage): Words {
   const time = minutes ? TIME[lang](minutes) : '';
   if (lang === 'hi') {
     const facts = pages && time ? ` ${time} में ${pages} पन्ने।` : pages ? ` ${pages} पन्ने।` : time ? ` ${time} की पढ़ाई।` : '';
-    return `मैंने ${title} पूरी पढ़ ली!${facts} अब क्या पढ़ूँ?`;
+    return { opening: `मैंने ${title} पूरी पढ़ ली!${facts}`, question: 'अब क्या पढ़ूँ?' };
   }
   if (lang === 'kn') {
     const facts = pages && time ? ` ಓದಿದ ಸಮಯ ${time}, ಒಟ್ಟು ${pages} ಪುಟ.` : pages ? ` ಒಟ್ಟು ${pages} ಪುಟ.` : time ? ` ಓದಿದ ಸಮಯ ${time}.` : '';
-    return `${title} ಓದಿ ಮುಗಿಸಿದೆ!${facts} ಮುಂದೆ ಏನು ಓದಲಿ?`;
+    return { opening: `ನಾನು ${title} ಓದಿ ಮುಗಿಸಿದೆ!${facts}`, question: 'ಮುಂದೆ ಏನು ಓದಲಿ?' };
   }
   const count = pages ? counted(pages, 'page', 'pages') : '';
   const facts = count && time ? ` ${count} in ${time}.` : count ? ` ${count}.` : time ? ` ${time} of reading.` : '';
-  return `I finished ${title}!${facts} What should I read next?`;
+  return { opening: `I read ${title}!${facts}`, question: 'What should I read next?' };
 }
 
-function readerMessage(books: number | null, minutes: number | null, lang: MessageLanguage): string {
+function readerWords(books: number | null, minutes: number | null, lang: MessageLanguage): Words {
   const time = minutes ? TIME[lang](minutes >= 60 ? minutes - (minutes % 60) : minutes) : '';
   if (lang === 'hi') {
     const facts = [books && `${books} ${books === 1 ? 'किताब' : 'किताबें'}`, time && `${time} की पढ़ाई`].filter(Boolean).join(', ');
-    return facts ? `ReadMood पर ${facts}। आप कैसे पाठक हैं?` : 'ReadMood पर यह है मेरा Bookprint। आप कैसे पाठक हैं?';
+    return { opening: facts ? `ReadMood पर ${facts}।` : 'ReadMood पर यह है मेरा Bookprint।', question: 'आप कैसे पाठक हैं?' };
   }
   if (lang === 'kn') {
     const facts = [books && `${books} ಪುಸ್ತಕ`, time && `${time} ಓದು`].filter(Boolean).join(', ');
-    return facts ? `ReadMood ನಲ್ಲಿ ${facts}. ನೀವು ಎಂಥ ಓದುಗರು?` : 'ReadMood ನಲ್ಲಿ ಇದು ನನ್ನ Bookprint. ನೀವು ಎಂಥ ಓದುಗರು?';
+    return { opening: facts ? `ReadMood ನಲ್ಲಿ ${facts}.` : 'ReadMood ನಲ್ಲಿ ಇದು ನನ್ನ Bookprint.', question: 'ನೀವು ಎಂಥ ಓದುಗರು?' };
   }
   const facts = [books && counted(books, 'book', 'books'), time && `${time} of reading`].filter(Boolean).join(' and ');
-  return facts ? `${facts} on ReadMood. What kind of reader are you?` : 'This is me as a reader on ReadMood. What kind of reader are you?';
+  return { opening: facts ? `${facts} on ReadMood.` : 'This is me as a reader on ReadMood.', question: 'What kind of reader are you?' };
 }
 
-export function bookprintMessage(print: Bookprint, lang: MessageLanguage): string {
-  const text =
+const SIGNATURE: Record<MessageLanguage, string> = {
+  en: 'Made with ReadMood',
+  hi: 'ReadMood से बनाया',
+  kn: 'ReadMood ನಿಂದ ಮಾಡಿದ್ದು',
+};
+
+export function messageWords(print: Bookprint, lang: MessageLanguage): Words & { signature: string } {
+  const words =
     print.kind === 'mood'
-      ? moodMessage(print.book.title, print.mood, lang)
+      ? moodWords(print.book.title, print.mood, lang)
       : print.kind === 'finished'
-        ? finishedMessage(print.book, print.minutes, lang)
-        : readerMessage(print.books, print.minutes, lang);
-  return `${text} #Bookprint`;
+        ? finishedWords(print.book, print.minutes, lang)
+        : readerWords(print.books, print.minutes, lang);
+  return { ...words, signature: `${SIGNATURE[lang]} #Bookprint` };
+}
+
+/** The whole post. There is no link in it: the picture has the site's address. */
+export function bookprintMessage(print: Bookprint, lang: MessageLanguage, thoughts = ''): string {
+  const { opening, question, signature } = messageWords(print, lang);
+  return `${opening} ${thoughts.trim() || question}\n\n${signature}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,13 +173,12 @@ export const PLATFORMS = ['WhatsApp', 'Instagram', 'LinkedIn', 'X'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 /** Opens each app's own "new post" screen. The reader still presses Post or Send. */
-export function postHref(platform: Exclude<Platform, 'Instagram'>, message: string, link: string): string {
-  const text = message.trim();
-  if (platform === 'WhatsApp') return `https://wa.me/?text=${encodeURIComponent(`${text} ${link}`.trim())}`;
-  if (platform === 'X') return `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(link)}`;
-  // LinkedIn documents only a link-only address (share-offsite). This one also fills in
-  // the message, but isn't documented, so the message is copied as well.
-  return `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(`${text} ${link}`.trim())}`;
+export function postHref(platform: Exclude<Platform, 'Instagram'>, message: string): string {
+  const text = encodeURIComponent(message);
+  if (platform === 'WhatsApp') return `https://wa.me/?text=${text}`;
+  if (platform === 'X') return `https://x.com/intent/tweet?text=${text}`;
+  // Not documented by LinkedIn, whose official address takes a link and no message.
+  return `https://www.linkedin.com/feed/?shareActive=true&text=${text}`;
 }
 
 /** What a link's page and preview say. The mood is only ever in the picture. */
