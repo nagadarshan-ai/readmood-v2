@@ -298,11 +298,62 @@ describe('the Prism check', () => {
     expect((await getPipelineRecommendations('another mood', [], [], undefined, { prism: 'act' })).recommendations).toHaveLength(12);
   });
 
+  it.each([
+    ['a server error', () => json({}, 503)],
+    ['a dropped connection', () => Promise.reject(new TypeError('fetch failed'))],
+  ])('tries once more after %s', async (_, reply) => {
+    prismSays({ fits_1: 0.1 });
+    prism.mockImplementationOnce(async () => reply());
+    const { recs } = await search();
+    expect(recs).toHaveLength(11);
+    expect(prism).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells a test search why there are no scores', async () => {
+    const { recs } = await search({ prism: 'score' });
+    expect(recs[0].prism).toMatchObject({ failed: 'HTTP 503' });
+  });
+
+  describe('a short list', () => {
+    const more = [PICKS[0], ...Array.from({ length: 5 }, (_, i) => ({ title: `Second Shelf ${i + 1}`, author: 'Some Author', reason: 'Calm too.' }))];
+    /** Leaves `kept` of the 12 books after the first check. */
+    const run = async (kept: number, second: () => unknown, mode: 'act' | 'score' = 'act') => {
+      const poor = Object.fromEntries(Array.from({ length: 12 - kept }, (_, i) => [`fits_${i + 1}`, 0.05]));
+      prismSays({ fits_1: 0.05 });
+      prism.mockImplementationOnce(async (body) => json({ answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: poor[id] ?? 0.9 }])) }));
+      sarvam.mockResolvedValueOnce(answer(JSON.stringify({ books: PICKS }))).mockImplementation(async () => second());
+      fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+      const { getPipelineRecommendations } = await load(WITH_SARVAM);
+      return (await getPipelineRecommendations('something calm', [], [], undefined, { prism: mode })).recommendations.map((r) => r.book.title);
+    };
+
+    it('asks for other books once, checks them too, and never brings back a removed one', async () => {
+      const titles = await run(5, () => answer(JSON.stringify({ books: more })));
+      expect(titles).toEqual([...PICKS.slice(7).map((p) => p.title), ...more.slice(2).map((p) => p.title)]);
+      expect(sarvam).toHaveBeenCalledTimes(2);
+      const prompt = sarvam.mock.calls[1][0].messages[0].content;
+      expect(prompt).toContain('Pick 6 real');
+      expect(prompt).toContain('pick other books: Quiet Harbour 1; Quiet Harbour 2');
+    });
+
+    it('keeps the short list when the second request fails', async () => {
+      expect(await run(5, () => json({}, 500))).toHaveLength(5);
+    });
+
+    it("doesn't ask again when 6 are left, or in a test search", async () => {
+      expect(await run(6, () => json({}, 500))).toHaveLength(6);
+      expect(sarvam).toHaveBeenCalledTimes(1);
+      sarvam.mockReset();
+      expect(await run(0, () => json({}, 500), 'score')).toHaveLength(12);
+      expect(sarvam).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('gives up on a slow answer after its time limit', async () => {
     prism.mockImplementation((_, init) => new Promise((_ok, fail) => init.signal.addEventListener('abort', () => fail(init.signal.reason))));
     vi.resetModules();
     const { checkMatches } = await import('./prism.ts');
-    expect(await checkMatches({ mood: 'calm', avoid: [] }, [{ title: 'Emma', authors: ['Jane Austen'], details: { language: 'English', subjects: [] } }], 20)).toBeNull();
+    expect(await checkMatches({ mood: 'calm', avoid: [] }, [{ title: 'Emma', authors: ['Jane Austen'], details: { language: 'English', subjects: [] } }], 20)).toEqual({ failed: 'timed out' });
   });
 
   it.each([

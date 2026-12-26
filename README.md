@@ -81,6 +81,8 @@ It removes study guides and summaries, books rated below 3.5, books that don't m
 
 In an English search, Sarvam Prism says how likely each English book is to suit what the reader asked for, in one quick request (`server/prism.ts`). A book with less than a 20% chance is removed. The rest are labelled by it: "Strong match" from 80%, "Good match" from 50%, otherwise "Worth a look". If Prism doesn't answer within 3 seconds, the books are shown unchecked.
 
+When fewer than 6 books are left, the server asks Sarvam 105B once more for 6 other books and checks them the same way. That adds at most about 8 seconds, plus the check, and is skipped when the search has already taken too long.
+
 Searches and books in Indian languages skip this step, because Prism turned good books away there in our tests. Gift suggestions skip it too. `scripts/try-prism-live.ts` runs test searches that show Prism's scores in any language without acting on them.
 
 ### Step 6: Personalize it (signed-in readers only)

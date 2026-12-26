@@ -15,10 +15,10 @@ for (const userRequest of process.argv.slice(2)) {
     body: JSON.stringify({ userRequest, scoreMatches: true }),
   });
   const { recommendations = [], error } = await res.json();
-  const took = recommendations[0]?.prism?.tookMs;
-  console.log(`\n${userRequest}: HTTP ${res.status} in ${Date.now() - started} ms, Prism ${took === undefined ? 'gave no answer' : `took ${took} ms`}${error ? `, ${error}` : ''}`);
+  const { tookMs: took, failed } = recommendations[0]?.prism ?? {};
+  console.log(`\n${userRequest}: HTTP ${res.status} in ${Date.now() - started} ms, Prism ${took === undefined || failed ? `gave no answer (${failed ?? 'not asked'})` : `took ${took} ms`}${error ? `, ${error}` : ''}`);
   for (const { book, prism } of recommendations) {
-    if (!prism) {
+    if (!prism || prism.failed) {
       console.log(`  ${book.title}: not checked`);
       continue;
     }
