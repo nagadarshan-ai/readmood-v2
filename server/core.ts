@@ -548,12 +548,6 @@ function catalogueReason({ source, subjects, firstPublished }: CatalogueFacts): 
   return `${source} lists this book under: ${subjects.slice(0, 3).join('; ')}${year}.`;
 }
 
-/** What replaces a doubtful reason. The book stays, so there is always something true to say. */
-function plainReason(facts: CatalogueFacts): string {
-  const year = facts.firstPublished ? `, first published in ${facts.firstPublished},` : '';
-  return catalogueReason(facts) || `${facts.source} lists this book${year} but says little about it.`;
-}
-
 const SHELF_SIZE = 60;
 /** A language with fewer literature entries than this gets its other books too. */
 const SMALL_SHELF = 20;
@@ -636,38 +630,46 @@ const TRANSLATE_MS = 4_000;
 const SCORING_TIMEOUT_MS = 8_000;
 
 /**
- * Has Prism check every book against the reader's request. 'act' removes poor
- * fits, swaps doubtful reasons for catalogue facts and labels each book by its
- * fit. 'score' changes none of that: it only adds what Prism said and what
- * 'act' would have done. Without an answer in time the books stay as they are.
+ * Has Prism check the books against the reader's request. 'act' removes poor
+ * fits and labels the other books by their fit, but only English books in an
+ * English search: in Indian languages Prism still turned good books away in our
+ * tests. 'score' changes nothing for any book; it adds what Prism said.
+ * Without an answer in time the books stay as they are.
  */
-async function withCheckedMatches(recs: any[], { mood, avoid, deadline }: Search, mode: PrismMode): Promise<any[]> {
+async function withCheckedMatches(recs: any[], { mood, avoid, language, deadline }: Search, mode: PrismMode): Promise<any[]> {
+  const scoring = mode === 'score';
+  const englishSearch = !language && !OTHER_SCRIPT.test(mood);
+  const isEnglish = (rec: any) => englishSearch && rec.book.language === 'English';
+  const checked = scoring ? recs : recs.filter(isEnglish);
+
   const started = Date.now();
-  const timeoutMs = Math.min(mode === 'score' ? SCORING_TIMEOUT_MS : PRISM_TIMEOUT_MS, deadline - Date.now() - TRANSLATE_MS);
+  const timeoutMs = Math.min(scoring ? SCORING_TIMEOUT_MS : PRISM_TIMEOUT_MS, deadline - started - TRANSLATE_MS);
   if (timeoutMs < 500) return recs;
   const checks = await checkMatches(
     { mood, avoid },
-    recs.map(({ book, reason }) => {
+    checked.map(({ book, reason }) => {
       const facts = factsOf(book);
       return {
         title: book.title,
         authors: book.authors.slice(0, 2),
-        details: { ...facts, subjects: facts.subjects.slice(0, 8) },
-        reason: reason === catalogueReason(facts) ? undefined : reason,
+        details: { language: book.language, subjects: facts.subjects.slice(0, 8), firstPublished: facts.firstPublished, description: facts.description },
+        // Prism missed most wrong reasons in our tests, so readers' searches don't ask about them.
+        reason: scoring && reason !== catalogueReason(facts) ? reason : undefined,
       };
     }),
     timeoutMs
   );
   const tookMs = Date.now() - started;
   if (!checks) return recs;
-  return recs.flatMap((rec, i) => {
-    const careful = rec.book.language !== 'English' || OTHER_SCRIPT.test(mood) || OTHER_SCRIPT.test(rec.reason);
-    const verdict = judge(checks[i], careful);
-    if (mode === 'score') return [{ ...rec, prism: { ...checks[i], ...verdict, checkedReason: rec.reason, tookMs } }];
+
+  const checkOf = new Map(checked.map((rec, i) => [rec, checks[i]]));
+  return recs.flatMap((rec) => {
+    const check = checkOf.get(rec);
+    if (!check) return [rec];
+    const verdict = judge(check, !isEnglish(rec));
+    if (scoring) return [{ ...rec, prism: { ...check, ...verdict, checkedReason: rec.reason, tookMs } }];
     if (!verdict.keep) return [];
-    const reason = verdict.doubtReason ? plainReason(factsOf(rec.book)) : rec.reason;
-    const label = verdict.matchLabel ? { matchLabel: verdict.matchLabel, fitChecked: true } : {};
-    return [{ ...rec, ...label, reason, whyItFits: [reason] }];
+    return [verdict.matchLabel ? { ...rec, matchLabel: verdict.matchLabel, fitChecked: true } : rec];
   });
 }
 
@@ -819,7 +821,7 @@ Return ONLY compact JSON with 10 items: {"quotes": [{"quote": "...", "author": "
 type PrismMode = 'score' | 'act';
 
 export interface PickOptions {
-  /** Off by default: readers' searches don't use Prism until its answers have been reviewed. */
+  /** Off by default, for gifts: they choose from the books by their own rules. */
   prism?: PrismMode;
   /** Write the reasons in the filter's language. Off for gifts, which don't show them. */
   localReasons?: boolean;

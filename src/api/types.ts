@@ -65,6 +65,8 @@ export interface Book {
 export interface BookRecommendation {
   book: Book;
   matchLabel: MatchStrength;
+  /** True when Sarvam Prism measured the fit, so `matchLabel` reflects it. */
+  fitChecked?: boolean;
   whyItFits: string[];
   twoLineOverview: string;
   reason?: string;

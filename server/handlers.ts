@@ -169,7 +169,7 @@ export const pipelineHandler = route(['POST'], async (req, res) => {
       body.avoid,
       body.shownBookIds,
       sanitizeFilters(body.filters),
-      body.scoreMatches ? { prism: 'score' } : {}
+      { prism: body.scoreMatches ? 'score' : 'act' }
     ),
     liftsPromise,
   ]);

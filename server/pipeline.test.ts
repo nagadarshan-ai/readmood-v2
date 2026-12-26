@@ -257,23 +257,23 @@ describe('the Prism check', () => {
     return { getPipelineRecommendations, recs: (await getPipelineRecommendations(mood, ['war'], [], undefined, options)).recommendations };
   };
 
-  it('removes a poor fit, replaces a doubtful reason with catalogue facts, and labels by fit', async () => {
-    prismSays({ fits_1: 0.1, fits_2: 0.3, fits_3: 0.6, reason_4: 0.2 });
+  it('removes a poor fit and labels the others by fit', async () => {
+    prismSays({ fits_1: 0.1, fits_2: 0.3, fits_3: 0.6 });
     const { recs } = await search();
 
     expect(recs).toHaveLength(11);
     expect(recs.slice(0, 3).map((r) => [r.book.title, r.matchLabel, r.reason])).toEqual([
       ['Quiet Harbour 2', 'Worth a look', 'Calm reason 2.'],
       ['Quiet Harbour 3', 'Good match', 'Calm reason 3.'],
-      ['Quiet Harbour 4', 'Strong match', 'Google Books lists this book under: Fiction.'],
+      ['Quiet Harbour 4', 'Strong match', 'Calm reason 4.'],
     ]);
-    expect(recs[2].whyItFits).toEqual([recs[2].reason]);
     expect(recs.every((r) => r.fitChecked)).toBe(true);
+    expect(Object.keys(prism.mock.calls[0][0].questions)).toHaveLength(12); // fit only, not reasons
   });
 
   it('asks everything in one request, and keeps the reason out of the question about fit', async () => {
     prismSays({});
-    await search();
+    await search({ prism: 'score' });
 
     expect(prism).toHaveBeenCalledTimes(1);
     const [body, init] = prism.mock.calls[0];
@@ -302,52 +302,47 @@ describe('the Prism check', () => {
     prism.mockImplementation((_, init) => new Promise((_ok, fail) => init.signal.addEventListener('abort', () => fail(init.signal.reason))));
     vi.resetModules();
     const { checkMatches } = await import('./prism.ts');
-    expect(await checkMatches({ mood: 'calm', avoid: [] }, [{ title: 'Emma', authors: ['Jane Austen'], details: { subjects: [] } }], 20)).toBeNull();
+    expect(await checkMatches({ mood: 'calm', avoid: [] }, [{ title: 'Emma', authors: ['Jane Austen'], details: { language: 'English', subjects: [] } }], 20)).toBeNull();
   });
 
-  it('acts in Indian languages only when Prism is very sure', async () => {
-    const { judge } = await import('./prism.ts');
-    expect([judge({ fits: 0.1, reasonTrue: 0.2 }, false).keep, judge({ fits: 0.1 }, true).keep, judge({ fits: 0.02 }, true).keep]).toEqual([false, true, false]);
-    expect([judge({ fits: 0.9, reasonTrue: 0.2 }, false), judge({ fits: 0.9, reasonTrue: 0.2 }, true)]).toMatchObject([{ doubtReason: true }, { doubtReason: false }]);
+  it.each([
+    ['a Hindi search', 'मुझे सुकून देने वाली किताब चाहिए', 'hin'],
+    ['a Hindi book in an English search', 'something calm', 'hin'],
+  ])('changes nothing for %s', async (_, mood, code) => {
+    prismSays({ fits_1: 0.01 });
+    const pick = { title: 'Godan', titleLatin: 'Godan', author: 'Premchand', authorLatin: 'Premchand', reason: 'सुकून।' };
+    sarvam.mockImplementation(async (body) =>
+      body.input !== undefined ? json({ translated_text: body.input }) : answer(JSON.stringify({ books: body.response_format.json_schema.name === 'shelf_picks' ? [] : [pick] }))
+    );
+    fetchMock.mockImplementation(async (url: string) =>
+      json(url.includes('googleapis.com') ? {} : { docs: [{ key: '/works/OL1W', title: 'Godan', author_name: ['Premchand'], language: [code], subject: ['Fiction'] }] })
+    );
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const { recommendations } = await getPipelineRecommendations(mood, [], [], undefined, { prism: 'act' });
+    expect(recommendations).toMatchObject([{ matchLabel: 'Good match', reason: 'सुकून।' }]);
+    expect(prism).not.toHaveBeenCalled();
+
+    const scored = await getPipelineRecommendations(mood, [], [], undefined, { prism: 'score' });
+    expect(scored.recommendations[0].prism).toMatchObject({ fits: 0.01, keep: false });
+    expect(prism.mock.calls[0][0].state.books.book_1.language_of_this_edition).toBe('Hindi');
   });
 
-  it("doesn't ask Prism in a reader's search", async () => {
+  it("doesn't ask Prism unless told to, as for gifts", async () => {
     const { recs } = await search({});
     expect(recs).toHaveLength(12);
     expect(prism).not.toHaveBeenCalled();
   });
 
-  it('only scoring: same books, reasons and labels as a reader sees, with the scores beside them and never in the shared cache', async () => {
+  it('only scoring: the same books, reasons and labels as without Prism, with the scores beside them and never in the shared cache', async () => {
     prismSays({ fits_1: 0.1, reason_2: 0.2 });
     const { getPipelineRecommendations, recs } = await search({ prism: 'score' });
     const forReaders = (await getPipelineRecommendations('something calm', ['war'])).recommendations;
 
     expect(recs.map(({ prism: _, ...rec }) => rec)).toEqual(forReaders);
     expect(recs[0].prism).toMatchObject({ fits: 0.1, keep: false });
-    expect(recs[1].prism).toMatchObject({ reasonTrue: 0.2, keep: true, doubtReason: true, matchLabel: 'Strong match' });
+    expect(recs[1].prism).toMatchObject({ reasonTrue: 0.2, keep: true, matchLabel: 'Strong match' });
     expect(forReaders.some((r) => 'prism' in r)).toBe(false);
-  });
-
-  it("Susanna's Seven Husbands in a calm Hindi search: a wrong reason becomes catalogue facts in Hindi, a sure misfit goes", async () => {
-    const reason = 'हल्के-फुल्के और सुकून भरे किस्से।';
-    const run = async (nouls: Record<string, number>) => {
-      prismSays(nouls);
-      sarvam.mockImplementation(async (body) =>
-        body.input !== undefined
-          ? json({ translated_text: `अनुवाद: ${body.input}` })
-          : answer(JSON.stringify({ books: body.response_format.json_schema.name === 'shelf_picks' ? [] : [{ title: "Susanna's Seven Husbands", titleLatin: "Susanna's Seven Husbands", author: 'Ruskin Bond', authorLatin: 'Ruskin Bond', reason }] }))
-      );
-      fetchMock.mockImplementation(async (url: string) =>
-        json(url.includes('googleapis.com') ? {} : { docs: [{ key: '/works/OL16506394W', title: "Susanna's Seven Husbands", author_name: ['Ruskin Bond'], language: ['hin'], subject: ['English literature'], first_publish_year: 2011 }] })
-      );
-      const { getPipelineRecommendations } = await load(WITH_SARVAM);
-      return (await getPipelineRecommendations('मुझे सुकून देने वाली किताब चाहिए', [], [], undefined, { prism: 'act' })).recommendations;
-    };
-
-    expect(await run({ fits_1: 0.1, reason_1: 0.03 })).toMatchObject([
-      { matchLabel: 'Worth a look', reason: 'अनुवाद: The library catalogue lists this book under: English literature, first published in 2011.', reasonLang: 'hi' },
-    ]);
-    expect(await run({ fits_1: 0.02 })).toEqual([]);
   });
 });
 

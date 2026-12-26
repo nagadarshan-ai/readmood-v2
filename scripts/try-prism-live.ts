@@ -22,7 +22,7 @@ for (const userRequest of process.argv.slice(2)) {
       console.log(`  ${book.title}: not checked`);
       continue;
     }
-    const outcome = !prism.keep ? 'REMOVE' : `${prism.matchLabel ?? 'no label'}${prism.doubtReason ? ', REPLACE REASON' : ''}`;
+    const outcome = !prism.keep ? 'REMOVE' : prism.matchLabel ?? 'no label';
     console.log(`  ${book.title} (${book.language}): fits ${prism.fits?.toFixed(2)}, reason true ${prism.reasonTrue?.toFixed(2)} → ${outcome}\n    ${prism.checkedReason}`);
   }
 }

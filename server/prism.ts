@@ -4,7 +4,8 @@
  * request, and is the reason given for it true? Prism writes nothing; it
  * answers yes/no questions with the probability of yes.
  *
- * On trial: only test searches use it so far, and only to see its scores.
+ * In readers' searches it only checks the fit of English books (withCheckedMatches
+ * in core.ts). Test searches score every book, reasons included.
  *
  * The search never depends on it: when Prism is slow, refuses or answers
  * nonsense, checkMatches() returns null and the books are shown unchecked.
@@ -28,7 +29,7 @@ export interface BookToCheck {
   title: string;
   authors: string[];
   /** Only what the catalogue really lists. */
-  details: { subjects: string[]; firstPublished?: number; description?: string };
+  details: { language: string; subjects: string[]; firstPublished?: number; description?: string };
   /** The reason to check, or undefined when there is nothing to doubt in it. */
   reason?: string;
 }
@@ -66,7 +67,7 @@ export async function checkMatches(
     books: Object.fromEntries(
       books.map(({ title, authors, details }, i) => [
         `book_${i + 1}`,
-        { title, authors, subjects: details.subjects, first_published: details.firstPublished, description: details.description },
+        { title, authors, language_of_this_edition: details.language, subjects: details.subjects, first_published: details.firstPublished, description: details.description },
       ])
     ),
   };
@@ -110,26 +111,16 @@ export async function checkMatches(
   }
 }
 
-/** The bar for acting on an answer. */
-interface Bar {
-  /** Below this chance of fitting, the book is removed. */
-  remove: number;
-  /** Below this chance of being true, the reason is replaced with catalogue facts. */
-  doubt: number;
-}
-const ENGLISH_BAR: Bar = { remove: 0.2, doubt: 0.35 };
+/** Below this chance of fitting, a book is removed. */
+const REMOVE_BELOW = 0.2;
 /** Prism is less sure in Indian languages, so there it has to be nearly certain. */
-const CAREFUL_BAR: Bar = { remove: 0.05, doubt: 0.15 };
+const REMOVE_BELOW_CAREFUL = 0.05;
 
-export type Verdict = { keep: false } | { keep: true; matchLabel?: 'Strong match' | 'Good match' | 'Worth a look'; doubtReason: boolean };
+export type Verdict = { keep: false } | { keep: true; matchLabel?: 'Strong match' | 'Good match' | 'Worth a look' };
 
 /** What to do with one book. Without an answer about fit there is no label to give. */
-export function judge({ fits, reasonTrue }: MatchCheck, careful: boolean): Verdict {
-  const bar = careful ? CAREFUL_BAR : ENGLISH_BAR;
-  if (fits !== undefined && fits < bar.remove) return { keep: false };
-  return {
-    keep: true,
-    matchLabel: fits === undefined ? undefined : fits >= 0.8 ? 'Strong match' : fits >= 0.5 ? 'Good match' : 'Worth a look',
-    doubtReason: reasonTrue !== undefined && reasonTrue < bar.doubt,
-  };
+export function judge({ fits }: MatchCheck, careful: boolean): Verdict {
+  if (fits === undefined) return { keep: true };
+  if (fits < (careful ? REMOVE_BELOW_CAREFUL : REMOVE_BELOW)) return { keep: false };
+  return { keep: true, matchLabel: fits >= 0.8 ? 'Strong match' : fits >= 0.5 ? 'Good match' : 'Worth a look' };
 }
