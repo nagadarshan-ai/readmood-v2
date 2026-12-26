@@ -7,7 +7,7 @@
  */
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { readCache, writeCache } from './readerCache';
+import { cacheNames, CacheName, readCache, removeCache, writeCache } from './readerCache';
 import { persist } from './syncStatus';
 import { clearLastDiscoverMood, getLastDiscoverMood, setLastDiscoverMood } from './discoverSettings';
 import { track } from './analytics';
@@ -171,6 +171,8 @@ const MOOD_FIELDS = ['moodBefore', 'moodAfter', 'moodSource', 'helped'] as const
 export async function deleteAllMoodData(): Promise<void> {
   patchLocalAll();
   clearLastDiscoverMood();
+  // Searches and the home row made from this data say which moods it held.
+  [...cacheNames('pipe:'), 'homeRow:helped'].forEach((name) => removeCache(name as CacheName));
   lastCacheKey = '';
 
   const user = auth.currentUser;

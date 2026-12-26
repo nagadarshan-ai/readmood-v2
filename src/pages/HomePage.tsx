@@ -19,6 +19,8 @@ import { loadDiscoverFilters, saveDiscoverFilters } from '../api/discoverSetting
 import { readCache, removeCache, writeCache } from '../api/readerCache';
 import { DISCOVER_SETTINGS_EVENT } from '../api/readerSync';
 import { DISCOVER_CHIPS, moodFromDiscoverQuery } from '../../shared/moodMemory/moods.ts';
+import { readHistory } from '../api/homeRows';
+import { rankForReader } from '../../shared/taste.ts';
 import { trackMoodSearch, trackResults } from '../api/analytics';
 import {
   DEFAULT_FILTERS,
@@ -31,6 +33,7 @@ import {
 } from '../../shared/filters.ts';
 import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
+import { PersonalRows } from '../components/PersonalRows';
 import { QuoteCarousel } from '../components/QuoteCarousel';
 import { useVoiceInput } from '../components/useVoiceInput';
 
@@ -58,6 +61,8 @@ interface DiscoverSessionState {
   lastQuery: string;
   recommendations: BookRecommendation[];
   visibleCount: number;
+  /** The list was ordered with the reader's taste profile. */
+  sortedForReader?: boolean;
 }
 
 // The current Discover results, for this tab and this account only (sessionStorage,
@@ -109,6 +114,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
   /** Indian language the last search was limited to, by the filter or by what the reader typed. */
   const [languageAsked, setLanguageAsked] = useState<string | undefined>();
+  const [sortedForReader, setSortedForReader] = useState(!initialQuery && Boolean(savedSession?.sortedForReader));
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [filters, setFilters] = useState<DiscoverFilters>(loadSavedFilters);
 
@@ -168,7 +174,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       // Ignore responses for searches the user has already replaced.
       if (requestId !== requestIdRef.current) return;
 
-      const recs = res?.recommendations || [];
+      const { recommendations: recs, personal } = rankForReader(res?.recommendations || [], readHistory().profile);
       // A "miss": nothing live matched and we fell back to (or had nothing but) catalogue picks.
       if (tracked) trackResults(recs.length > 0 && res?.fallbackReason !== 'empty', cleanMood);
       if (!isNextBatch) {
@@ -180,6 +186,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       if (recs.length > 0) {
         if (!isNextBatch) {
           setRecommendations(recs);
+          setSortedForReader(personal);
           setVisibleCount(5);
           markBooksAsShown(recs.slice(0, 5).map((r) => r.book.id));
           saveSessionDiscover({
@@ -187,6 +194,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             lastQuery: cleanMood,
             recommendations: recs,
             visibleCount: 5,
+            sortedForReader: personal,
           });
         } else {
           setRecommendations((prev) => {
@@ -200,6 +208,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               lastQuery: cleanMood,
               recommendations: combined,
               visibleCount: nextCount,
+              sortedForReader: personal,
             });
             return combined;
           });
@@ -619,22 +628,24 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 4. Results area: idle, loading, error, empty or book cards */}
       <section className="space-y-6 pt-2" aria-label="Recommendations" aria-busy={isLoading}>
         {status === 'idle' ? (
-          <div className="py-10 text-center space-y-2 text-[var(--color-muted)]">
-            <p className="font-serif text-lg font-medium text-[var(--color-ink)]">
-              Ready to find your next great read?
-            </p>
-            <p className="text-sm max-w-md mx-auto leading-relaxed">
-              Describe what you are in the mood for above, select a mood chip, or click{' '}
-              <button
-                type="button"
-                onClick={() => handleSearchSubmit()}
-                className="font-semibold text-[var(--color-ink)] underline underline-offset-4 hover:opacity-80 cursor-pointer"
-              >
-                Discover
-              </button>{' '}
-              to explore books.
-            </p>
-          </div>
+          <PersonalRows onSelectBook={onSelectBook} onAddToShelf={onAddToShelf} isSignedIn={isSignedIn}>
+            <div className="py-10 text-center space-y-2 text-[var(--color-muted)]">
+              <p className="font-serif text-lg font-medium text-[var(--color-ink)]">
+                Ready to find your next great read?
+              </p>
+              <p className="text-sm max-w-md mx-auto leading-relaxed">
+                Describe what you are in the mood for above, select a mood chip, or click{' '}
+                <button
+                  type="button"
+                  onClick={() => handleSearchSubmit()}
+                  className="font-semibold text-[var(--color-ink)] underline underline-offset-4 hover:opacity-80 cursor-pointer"
+                >
+                  Discover
+                </button>{' '}
+                to explore books.
+              </p>
+            </div>
+          </PersonalRows>
         ) : isLoading ? (
           <div className="space-y-4" aria-hidden="true">
             <p className="text-center text-sm text-[var(--color-muted)]">
@@ -724,6 +735,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
+            {sortedForReader && <p className="text-xs text-[var(--color-muted)] px-1">Sorted by your mood, your taste and a little variety.</p>}
+
             {shortListNote && <p className="text-xs text-[var(--color-muted)] px-1">{shortListNote}</p>}
 
             {visibleRecommendations.map((rec) => (
@@ -736,6 +749,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 reason={rec.reason}
                 reasonLang={rec.reasonLang}
                 moodMemoryNote={rec.moodMemoryNote}
+                aboutYou={rec.aboutYou}
                 onSelectBook={onSelectBook}
                 onAddToShelf={onAddToShelf}
                 isSaved={savedBookIds?.has(rec.book.id)}

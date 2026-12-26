@@ -21,6 +21,8 @@ interface BookCardProps {
   reasonLang?: string;
   /** Mood Memory line, e.g. "Short Kannada fiction has helped you unwind before." */
   moodMemoryNote?: string;
+  /** Taste profile line, e.g. "You finished Malgudi Days, by the same author." */
+  aboutYou?: string;
   onSelectBook?: (book: Book) => void;
   onAddToShelf?: (book: Book) => void;
   onMoreLikeThis?: (book: Book) => void;
@@ -37,6 +39,7 @@ export const BookCard: React.FC<BookCardProps> = ({
   reason,
   reasonLang,
   moodMemoryNote,
+  aboutYou,
   onSelectBook,
   onAddToShelf,
   onMoreLikeThis,
@@ -181,7 +184,7 @@ export const BookCard: React.FC<BookCardProps> = ({
             </p>
 
             {/* "Why this matches you" prominent reason banner */}
-            {(reason || moodMemoryNote || (whyItFits && whyItFits.length > 0)) && (
+            {(reason || moodMemoryNote || aboutYou || (whyItFits && whyItFits.length > 0)) && (
               <div className="mt-3 p-3 rounded-[8px] bg-[var(--color-paper)] border border-[var(--color-line)]/80">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#B8432A] mb-1">
                   <Sparkles className="w-3.5 h-3.5 text-[#B8432A] shrink-0" aria-hidden="true" />
@@ -196,6 +199,7 @@ export const BookCard: React.FC<BookCardProps> = ({
                     {moodMemoryNote}
                   </p>
                 )}
+                {aboutYou && <p className="text-xs font-medium text-[var(--color-ink)] leading-relaxed font-sans mb-1">{aboutYou}</p>}
                 {reason ? (
                   <p lang={reasonLang} dir="auto" className="text-xs text-[var(--color-ink)] leading-relaxed font-sans">
                     {reason}

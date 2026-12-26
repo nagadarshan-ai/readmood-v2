@@ -85,9 +85,23 @@ When fewer than 6 books are left, the server asks Sarvam 105B once more for 6 ot
 
 Searches and books in Indian languages skip this step, because Prism turned good books away there in our tests. Gift suggestions skip it too. `scripts/try-prism-live.ts` runs test searches that show Prism's scores in any language without acting on them.
 
-### Step 6: Personalize it (signed-in readers only)
+### Step 6: Personalize it
 
-If the reader has used Mood Memory before ("this kind of book made me feel better"), the server moves those kinds of books higher up the list.
+If a signed-in reader has used Mood Memory before ("this kind of book made me feel better"), the server moves those kinds of books higher up the list.
+
+The browser then builds a **taste profile** (`shared/taste.ts`) from the reader's finished, rated and abandoned books and their "Fits my mood" / "Not my mood" answers. It orders the list by one score: fit to the mood, fit to their taste, and some variety. Where it's true, a card also says something about the reader, such as "You finished Malgudi Days, by the same author." With no history, the list stays as it was.
+
+### Rows picked for the reader
+
+Before a search, Discover shows up to three rows (`shared/homeRows.ts`, `src/api/homeRows.ts`):
+
+| Row | Appears after |
+|---|---|
+| Because you finished … | 1 finished book, not rated below 3 |
+| For when you feel … | 3 sessions with a mood before and after, once Mood Memory sees one kind of book help |
+| Something different | 3 finished books |
+
+Each row is an ordinary search, run one at a time and kept on the device for a day. A new reader sees a short hint instead.
 
 ### Step 7: Show the results
 

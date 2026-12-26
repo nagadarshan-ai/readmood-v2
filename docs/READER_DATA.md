@@ -6,7 +6,7 @@ reader saves. The browser keeps two caches of it, both tied to the account:
 | Cache | What | Cleared |
 |---|---|---|
 | Firestore offline persistence (IndexedDB) | the reader's own documents and **writes made offline** (sent when the connection returns, even after a reload) | on sign-out (unless unsynced writes remain and the reader chose to sign out anyway) |
-| localStorage / sessionStorage, `readmood:<uid>:<name>` | fast first paint: shelves, sessions, plan per year, profile (no photo), custom books, mood feedback, Discover filters and last mood, discovered-book details, search results | on sign-out, and on sign-in for every other account |
+| localStorage / sessionStorage, `readmood:<uid>:<name>` | fast first paint: shelves, sessions, plan per year, profile (no photo), custom books, mood feedback, Discover filters and last mood, discovered-book details, search results, books in the personal rows | on sign-out, and on sign-in for every other account |
 
 Signed-out use is stored under `readmood:visitor:<name>` and merged into the account at the next sign-in.
 Device-level keys that are not personal keep their own names: theme, first-touch source

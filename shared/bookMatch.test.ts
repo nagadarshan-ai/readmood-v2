@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSameBook } from './bookMatch.ts';
+import { isSameBook, isSameWriter } from './bookMatch.ts';
 
 const same = (titleA: string, authorA: string, titleB: string, authorB: string) =>
   isSameBook({ titles: [titleA], authors: [authorA] }, { titles: [titleB], authors: [authorB] });
@@ -26,4 +26,16 @@ describe('isSameBook', () => {
     ['गोदान', 'प्रेमचंद', 'गबन', 'प्रेमचंद'],
     ['Summary', 'X', '', ''],
   ])('%s / %s is not %s / %s', (...args) => expect(same(...args)).toBe(false));
+});
+
+describe('isSameWriter', () => {
+  it.each([
+    ['R. K. Narayan', 'R.K. Narayan', true],
+    ['R. K. Narayan', 'Rasipuram Krishnaswamy Narayan', true],
+    ['R. K. Narayan', 'Jayaprakash Narayan', false],
+    ['R. K. Narayan', 'R. K. Laxman', false],
+    ['J. Smith', 'Jane Smith', false],
+    ['ಪೂರ್ಣಚಂದ್ರ ತೇಜಸ್ವಿ', 'ಪೂರ್ಣಚಂದ್ರ ತೇಜಸ್ವಿ', true],
+    ['', '', false],
+  ])('%s / %s: %s', (a, b, same) => expect(isSameWriter(a, b)).toBe(same));
 });

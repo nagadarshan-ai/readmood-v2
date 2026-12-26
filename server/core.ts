@@ -7,7 +7,7 @@ import { buildToneReason } from '../shared/moodProfile.ts';
 import { fetchWithTimeout } from './net.ts';
 import { HttpError } from './http.ts';
 import { askSarvam, CHAT_TIMEOUT_MS, isSarvamAvailable, isSarvamConfigured, translateWithSarvam } from './sarvam.ts';
-import { isSameBook } from './bookMatch.ts';
+import { isSameBook } from '../shared/bookMatch.ts';
 import { checkMatches, judge, PRISM_TIMEOUT_MS } from './prism.ts';
 import { getLanguage, Language, languageAskedFor, languageFromCode, LanguageName } from '../shared/languages.ts';
 import { CATALOG_BOOKS } from '../src/api/catalog.ts';

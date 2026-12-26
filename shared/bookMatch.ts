@@ -90,3 +90,25 @@ export function isSameBook(a: NamedBook, b: NamedBook): boolean {
     a.authors.some((x) => b.authors.some((y) => sameAuthor(x, y)))
   );
 }
+
+/**
+ * The same writer, strictly enough to tell the reader so: the whole name has to
+ * agree, not just one part of it. "R. K. Narayan" matches "R.K. Narayan" and
+ * "Rasipuram Krishnaswamy Narayan", but not "Jayaprakash Narayan". One initial
+ * is too little to go on: "J. Smith" could be John or Jane.
+ */
+export function isSameWriter(a: string, b: string): boolean {
+  if (isLatin(a) !== isLatin(b)) return false;
+  const [x, y] = [a, b].map((name) => words(name).map(key));
+  if (x.length === 0 || y.length === 0) return false;
+  if (similarity(x.join(''), y.join('')) >= 0.9) return true;
+  const isInitial = (w: string) => [...w].length === 1;
+  return (
+    x.length === y.length &&
+    x.length >= 3 &&
+    x.every((w, i) => {
+      if (i < x.length - 1 && (isInitial(w) || isInitial(y[i]))) return w[0] === y[i][0];
+      return similarity(w, y[i]) >= 0.9;
+    })
+  );
+}
