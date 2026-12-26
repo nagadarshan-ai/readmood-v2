@@ -15,7 +15,7 @@ import { auth } from './firebase';
 const PREFIX = 'readmood:';
 export const VISITOR = 'visitor';
 
-/** The cache names in use. `plan:<year>` and `pipe:<query>` are families. */
+/** The cache names in use. `plan:<year>`, `homeRow:<id>` and `pipe:<query>` are families. */
 export type CacheName =
   | 'shelves'
   | 'sessions'
@@ -30,6 +30,7 @@ export type CacheName =
   | 'sessionStartDay'
   | 'discoverSession'
   | `plan:${string}`
+  | `homeRow:${string}`
   | `pipe:${string}`;
 
 /** The signed-in reader's uid, or "visitor". */

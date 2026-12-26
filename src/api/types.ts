@@ -74,6 +74,8 @@ export interface BookRecommendation {
   reasonLang?: string;
   /** Mood Memory line from the API, e.g. "Short Kannada fiction has helped you unwind before." */
   moodMemoryNote?: string;
+  /** Taste profile line, e.g. "You finished Malgudi Days, by the same author." */
+  aboutYou?: string;
 }
 
 export type ShelfType =

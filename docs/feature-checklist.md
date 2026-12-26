@@ -32,6 +32,10 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.12 | Quote carousel | Quotes rotate; hidden when Sarvam is off | — |
 | 1.13 | Signed out | Discover works; Library / Insights ask you to sign in | — |
 | 1.14 | "Listen" on a result, then again to stop | The title and reason are read aloud in the reason's language (English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu; no button for others); only one book at a time; a replay makes no new request | `server/speak.test.ts` (server) |
+| 1.15 | Discover with a finished book on the shelf, before searching | "Picked for you" with "Because you finished …"; more rows with more history (README, "Rows picked for the reader"); "See what we use" lists what they are based on | `shared/homeRows.test.ts`, `src/api/homeRows.test.ts` |
+| 1.16 | "Not for me" / "Shelf" on a book in a row | The book goes and another takes its place / the button says "On shelf" | `src/api/homeRows.test.ts` (partly) |
+| 1.17 | Search as a reader with finished books | "Sorted by your mood, your taste and a little variety."; a card by an author they finished says so | `shared/taste.test.ts` |
+| 1.18 | Discover as a new reader | Today's page, plus a hint that picks will appear | — |
 
 ## 2. Book details and prices
 

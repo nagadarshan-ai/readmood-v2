@@ -98,7 +98,9 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 filters and any topics you avoid are sent to Sarvam AI, which picks the books and
                 translates. When you ask for gift ideas, what you write about your friend is sent
                 too, unless it suggests they are in crisis. The titles it picks are then looked up in
-                Google Books and Open Library. We don’t send them your name, email or account.
+                Google Books and Open Library. To fill the rows picked for you, Sarvam AI also gets the
+                title of the last book you enjoyed, books you marked “Not my mood”, and the kind of book
+                that helped you with a mood. We don’t send them your name, email or account.
               </p>
               <p>
                 <strong>Deletion:</strong> When you delete your account, every shelf item, progress
