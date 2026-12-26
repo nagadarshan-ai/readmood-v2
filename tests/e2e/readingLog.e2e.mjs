@@ -152,7 +152,7 @@ try {
   console.log('  ✓ a book finished earlier with 0 pages shows 409 of 409');
   await page.getByRole('button', { name: 'Insights' }).first().click();
   await page.getByText('Read earlier: 1').waitFor();
-  same(/Read with ReadMood\s+1\s*\/ 12 goal/i.test(await page.locator('body').innerText()), true, 'only the other finished book counts towards the goal');
+  same(/Tracked on ReadMood\s+1\s*\/ 12 goal/i.test(await page.locator('body').innerText()), true, 'only the other finished book counts towards the goal');
   await page.screenshot({ path: `${SHOTS}/6-two-numbers.png` });
   await page.getByRole('button', { name: 'Library' }).first().click();
   await tab(/^Finished/);

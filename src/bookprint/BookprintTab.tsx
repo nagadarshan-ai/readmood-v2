@@ -134,7 +134,7 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
         : withBook.filter((s) =>
             kind === 'finished'
               ? s.shelf === 'finished'
-              : // "ReadMood gave me" wouldn't be true for these.
+              : // "ReadMood recommended" wouldn't be true for these.
                 !s.bookId.startsWith('custom-book-') && !s.giftedBy && s.finishedHow !== 'read_earlier'
           ),
     [withBook, kind]
@@ -160,8 +160,9 @@ const BookprintTab: React.FC<{ session: UserSession; onGoToDiscover: () => void 
     if (!item) return null;
     const book = toPrintBook(item);
     if (kind === 'mood') return { kind, name, book, mood: showMood ? itemMood : null };
-    const minutes = item.finishedHow === 'read_earlier' ? null : countedBookMinutes(item, sessions) || null;
-    return { kind, name, book, minutes: showTime ? minutes : null };
+    const earlier = item.finishedHow === 'read_earlier';
+    const minutes = earlier ? null : countedBookMinutes(item, sessions) || null;
+    return { kind, name, book, minutes: showTime ? minutes : null, earlier };
   }, [kind, item, itemMood, facts, sessions, firstName, showMood, showTime, showNumbers, showName]);
 
   const key = print ? JSON.stringify(print) : '';
