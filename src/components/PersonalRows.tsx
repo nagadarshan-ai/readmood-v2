@@ -6,7 +6,7 @@ import { BOOKS_PER_ROW, fillRows, loadRow, readHistory, ReaderHistory, rowKey, s
 import { saveMoodFeedback } from '../api/moodFeedback';
 import { FEEDBACK_EVENT } from '../api/readerSync';
 import { Book, BookRecommendation } from '../api/types';
-import { bestInsight, RowPlan } from '../../shared/homeRows.ts';
+import { RowPlan } from '../../shared/homeRows.ts';
 import { BookCover } from './BookCover';
 
 interface PersonalRowsProps {
@@ -16,9 +16,6 @@ interface PersonalRowsProps {
   /** Shown while the reader has no history to build rows from. */
   children: React.ReactNode;
 }
-
-const count = (n: number, one: string, many = `${one}s`) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : []);
-const joined = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]);
 
 /** Rows of books chosen from the reader's own history, in the space under the search box. */
 export const PersonalRows: React.FC<PersonalRowsProps> = ({ onSelectBook, onAddToShelf, isSignedIn, children }) => {
@@ -104,7 +101,7 @@ export const PersonalRows: React.FC<PersonalRowsProps> = ({ onSelectBook, onAddT
 
   return (
     <div className="space-y-8">
-      <TasteSummary history={history} />
+      <h2 className="font-serif text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--color-ink)]">Picked for you</h2>
       {rows.map(({ plan, books }) => (
         <section key={plan.id} aria-labelledby={`row-${plan.id}`} aria-busy={!found[rowKey(plan)]} className="space-y-3">
           <div className="space-y-0.5">
@@ -137,67 +134,6 @@ export const PersonalRows: React.FC<PersonalRowsProps> = ({ onSelectBook, onAddT
           </ul>
         </section>
       ))}
-    </div>
-  );
-};
-
-/** "Picked for you", and exactly what the picks are based on. */
-const TasteSummary: React.FC<{ history: ReaderHistory }> = ({ history }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const { profile, feedback, sessions } = history;
-  const fits = feedback.filter((f) => f.fits).length;
-  const moodSessions = sessions.filter((s) => s.moodBefore && s.moodAfter).length;
-  const insight = bestInsight(sessions);
-  const basis = [
-    ...count(profile.finished.length, 'finished book'),
-    ...count(feedback.length, 'mood answer'),
-    ...count(moodSessions, 'reading session'),
-  ];
-
-  return (
-    <div className="space-y-3">
-      <div className="space-y-1">
-        <h2 className="font-serif text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--color-ink)]">Picked for you</h2>
-        <p className="text-sm text-[var(--color-muted)]">
-          From {joined(basis)}.{' '}
-          <button
-            type="button"
-            onClick={() => setIsOpen((v) => !v)}
-            aria-expanded={isOpen}
-            aria-controls="taste-details"
-            className="text-[var(--color-ink)] underline underline-offset-[3px] cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
-          >
-            {isOpen ? 'Hide what we use' : 'See what we use'}
-          </button>
-        </p>
-      </div>
-      <div
-        id="taste-details"
-        hidden={!isOpen}
-        className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-card)] p-4 text-sm text-[var(--color-ink)] leading-relaxed space-y-2"
-      >
-        {profile.finished.length > 0 && (
-          <p>
-            <strong className="font-semibold">Books you finished:</strong>{' '}
-            {profile.finished.slice(0, 5).map((b) => b.title).join(', ')}
-            {profile.finished.length > 5 ? ` and ${profile.finished.length - 5} more` : ''}.
-          </p>
-        )}
-        {feedback.length > 0 && (
-          <p>
-            <strong className="font-semibold">Your answers:</strong> {fits} “Fits my mood”, {feedback.length - fits} “Not my mood”.
-          </p>
-        )}
-        {insight && (
-          <p>
-            <strong className="font-semibold">Mood Memory:</strong> {insight.text}
-          </p>
-        )}
-        <p className="text-[var(--color-muted)]">
-          To find these books, we send Sarvam AI the title of the last book you enjoyed, books you marked “Not my mood”, and the kind of
-          book that helped you with a mood. We don’t send your name, email or account.
-        </p>
-      </div>
     </div>
   );
 };

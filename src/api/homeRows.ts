@@ -25,7 +25,6 @@ export interface ReaderHistory {
   profile: TasteProfile;
   shelf: ShelfItem[];
   feedback: MoodFeedbackItem[];
-  sessions: ReadingSession[];
   rows: RowPlan[];
 }
 
@@ -44,7 +43,7 @@ export function readHistory(): ReaderHistory {
   const feedback = getMoodFeedback().filter((f) => f && typeof f.bookTitle === 'string');
   const sessions = list<ReadingSession>(readCache<unknown>('sessions', []));
   const profile = buildTasteProfile({ shelf, feedback: feedback.map((f) => ({ ...f, book: known.get(f.bookId) })) });
-  return { profile, shelf, feedback, sessions, rows: planRows(profile, sessions) };
+  return { profile, shelf, feedback, rows: planRows(profile, sessions) };
 }
 
 interface CachedRow {
