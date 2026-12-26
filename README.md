@@ -28,7 +28,8 @@ flowchart TD
     D2 -- Still not found --> D3["Leave it out"]
     D --> E["Clean the list"]
     D2 --> E
-    E --> F{"Signed in with Mood Memory?"}
+    E --> P["Sarvam Prism removes poor fits (English)"]
+    P --> F{"Signed in with Mood Memory?"}
     F -- Yes --> G["Move similar books higher"]
     F -- No --> H["Check result count"]
     G --> H
@@ -55,7 +56,7 @@ If someone searched the same mood with the same filters in the last 30 minutes, 
 
 The request goes to the server, and the server asks Sarvam 105B: "Name 12 real, well-known books for this mood, with one line on why each fits.
 
-Without a Sarvam key, or when Sarvam is overloaded, there are no AI picks and the app goes straight to its own catalogue (step 6).
+Without a Sarvam key, or when Sarvam is overloaded, there are no AI picks and the app goes straight to its own catalogue (step 7).
 
 ### Step 3: Check that the books are real
 
@@ -76,21 +77,23 @@ The language filter covers English and the 22 scheduled Indian languages (`share
 
 It removes study guides and summaries, books rated below 3.5, books that don't match the filters, and books already shown.
 
-### Step 5: Personalize it (signed-in readers only)
+### Step 5: Check each book against the mood (English)
+
+In an English search, Sarvam Prism says how likely each English book is to suit what the reader asked for, in one quick request (`server/prism.ts`). A book with less than a 20% chance is removed. The rest are labelled by it: "Strong match" from 80%, "Good match" from 50%, otherwise "Worth a look". If Prism doesn't answer within 3 seconds, the books are shown unchecked.
+
+Searches and books in Indian languages skip this step, because Prism turned good books away there in our tests. Gift suggestions skip it too. `scripts/try-prism-live.ts` runs test searches that show Prism's scores in any language without acting on them.
+
+### Step 6: Personalize it (signed-in readers only)
 
 If the reader has used Mood Memory before ("this kind of book made me feel better"), the server moves those kinds of books higher up the list.
 
-### Step 6: Show the results
+### Step 7: Show the results
 
 If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.
 
-### On trial: Sarvam Prism
-
-Sarvam Prism can answer two yes/no questions about each book: does it suit what the reader asked for, and is the reason given for it true? (`server/prism.ts`) Readers' searches don't use it yet. A test search sent by `scripts/try-prism-live.ts` returns the same books with Prism's scores beside them, to decide whether it should remove poor fits and wrong reasons.
-
 ## In one line
 
-Mood → AI suggests 12 books → Google Books / Open Library check them → filter → personalize → show. If anything breaks, the app falls back to its own catalogue, once it has books.
+Mood → AI suggests 12 books → Google Books / Open Library check them → filter → Prism checks the match → personalize → show. If anything breaks, the app falls back to its own catalogue, once it has books.
 
 ## Development and deployment
 
