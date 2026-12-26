@@ -80,7 +80,7 @@ function differentRow(finished: TasteBook[]): RowPlan {
 }
 
 /** The kind of book that has helped this reader most, over all their moods. */
-export function bestInsight(sessions: MoodSessionInput[]): MoodInsight | undefined {
+function bestInsight(sessions: MoodSessionInput[]): MoodInsight | undefined {
   return Object.values(computeMoodMemory(sessions).worksWhen)
     .flat()
     .filter((i) => i.avgLift > 0)
