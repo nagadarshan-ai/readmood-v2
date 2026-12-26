@@ -317,16 +317,19 @@ interface Search {
   reasonsIn: string;
   /** Epoch ms by which the answer has to be ready. */
   deadline: number;
+  /** Titles Sarvam has already named for this search, so that a second request brings new ones. */
+  named: string[];
 }
 
-/** Sarvam's picks for a mood. Throws when Sarvam fails. */
-async function askForPicks({ mood, avoid, shownBookIds, filters, language, reasonsIn, deadline }: Search): Promise<BookPick[]> {
+/** Sarvam's picks for a mood. Throws when Sarvam fails. `more` asks for a few extra books, in English searches only. */
+async function askForPicks({ mood, avoid, shownBookIds, filters, language, reasonsIn, deadline, named }: Search, more?: { timeoutMs: number }): Promise<BookPick[]> {
   const wanted = language
     ? `Pick up to 12 real, published books that match this exact mood and emotional intent and can be read in ${language.name}.
 Prefer books first written in ${language.name}; well-known translations into ${language.name} are fine too.
 Only name books you are certain exist. If you know fewer than 12, give fewer. Never invent a title.
 For each book give: "title", the ${language.name} edition's title in its own script; "titleLatin", that title in Latin letters; "author", in the same script as the title; "authorLatin", the author in Latin letters; "reason".`
-    : `Pick 12 real, published, widely acclaimed books that match this exact mood and emotional intent.
+    : `Pick ${more ? MORE_PICKS : 12} real, published, widely acclaimed books that match this exact mood and emotional intent.${more ? `
+These are already named, so pick other books: ${named.join('; ')}.` : ''}
 Give the exact book title, the author's name, and the reason.`;
 
   const prompt = `You are an expert literary curator.
@@ -342,9 +345,9 @@ Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin"
   const answer = await askSarvam(prompt, {
     name: 'book_picks',
     schema: language ? INDIAN_BOOKS_SCHEMA : BOOKS_SCHEMA,
-    timeoutMs: chatTimeout(deadline),
+    timeoutMs: more?.timeoutMs ?? chatTimeout(deadline),
     // A small literature can honestly give a short list; anything else is worth asking again.
-    isComplete: ({ books }) => Array.isArray(books) && (Boolean(language) || books.length >= 6),
+    isComplete: ({ books }) => Array.isArray(books) && (Boolean(language || more) || books.length >= 6),
   });
   const books = answer?.books;
   if (Array.isArray(books)) {
@@ -491,8 +494,9 @@ async function firstMatch(...lookups: (() => Promise<any | null>)[]): Promise<an
 }
 
 /** Sarvam's own picks that a catalogue confirms. */
-async function checkedPicks(search: Search): Promise<any[]> {
-  const picks = await askForPicks(search);
+async function checkedPicks(search: Search, more?: { timeoutMs: number }): Promise<any[]> {
+  const picks = await askForPicks(search, more);
+  search.named.push(...picks.map((pick) => pick.title));
   const { language, filters, deadline } = search;
   const listed = language
     ? Array.from({ length: Math.ceil(picks.length / PICKS_PER_REQUEST) }, (_, i) =>
@@ -517,6 +521,21 @@ async function checkedPicks(search: Search): Promise<any[]> {
   const found = checks.flatMap((c) => (c.status === 'fulfilled' && c.value ? [c.value] : []));
   if (found.length === 0 && checks.some((c) => c.status === 'rejected')) throw catalogueUnavailable();
   return found;
+}
+
+/** With fewer books than this left, an English search asks Sarvam once more. */
+const ENOUGH_BOOKS = 6;
+/** A short second request, because the reader has already waited for the first. */
+const MORE_PICKS = 6;
+/** The most a second request may add to a search, and how much of it is for Sarvam. */
+const MORE_MS = 8_000;
+const MORE_CHAT_MS = 5_000;
+
+/** A few more books for a short list, or none when they can't be had quickly. */
+async function moreBooks(search: Search): Promise<any[]> {
+  const deadline = Date.now() + MORE_MS;
+  if (deadline > search.deadline - TRANSLATE_MS || !isSarvamAvailable()) return [];
+  return checkedPicks({ ...search, deadline }, { timeoutMs: MORE_CHAT_MS }).catch(() => []); // the short list will do
 }
 
 const SHELF_TTL_MS = 6 * 60 * 60_000;
@@ -645,7 +664,7 @@ async function withCheckedMatches(recs: any[], { mood, avoid, language, deadline
   const started = Date.now();
   const timeoutMs = Math.min(scoring ? SCORING_TIMEOUT_MS : PRISM_TIMEOUT_MS, deadline - started - TRANSLATE_MS);
   if (timeoutMs < 500) return recs;
-  const checks = await checkMatches(
+  const { checks, failed } = await checkMatches(
     { mood, avoid },
     checked.map(({ book, reason }) => {
       const facts = factsOf(book);
@@ -660,7 +679,7 @@ async function withCheckedMatches(recs: any[], { mood, avoid, language, deadline
     timeoutMs
   );
   const tookMs = Date.now() - started;
-  if (!checks) return recs;
+  if (!checks) return scoring ? recs.map((rec) => ({ ...rec, prism: { failed, tookMs } })) : recs;
 
   const checkOf = new Map(checked.map((rec, i) => [rec, checks[i]]));
   return recs.flatMap((rec) => {
@@ -710,6 +729,20 @@ function searchLanguage(userRequest: string, filters: DiscoverFilters): Language
   return filters.language === 'English' ? undefined : filters.language;
 }
 
+/** The recommendations in `found` that aren't in `have`, repeated, or shown to the reader before. */
+function newBooks(found: any[], have: any[], shownBookIds: string[]): any[] {
+  const fresh: any[] = [];
+  for (const rec of found) {
+    const repeat = [...have, ...fresh].some(
+      ({ book }) =>
+        book.id === rec.book.id ||
+        isSameBook({ titles: [book.title], authors: book.authors }, { titles: [rec.book.title], authors: rec.book.authors })
+    );
+    if (!repeat && !shownBookIds.includes(rec.book.id)) fresh.push(rec);
+  }
+  return fresh;
+}
+
 /** Under the 25 s the browser waits (src/api/pipeline.ts). */
 const ANSWER_MS = 23_500;
 
@@ -740,6 +773,7 @@ export async function pickAndVerify12Books(
     language,
     reasonsIn: localReasons && language?.chat ? `${language.name}, in its own script` : 'English',
     deadline,
+    named: [],
   };
 
   // Either way of finding books can fail on its own; only both failing is an error.
@@ -748,16 +782,13 @@ export async function pickAndVerify12Books(
   const failure = lists.find((l) => l.status === 'rejected');
   if (found.length === 0 && failure) throw failure.reason;
 
-  const results: any[] = [];
-  for (const rec of found) {
-    const repeat = results.some(
-      ({ book }) =>
-        book.id === rec.book.id ||
-        isSameBook({ titles: [book.title], authors: book.authors }, { titles: [rec.book.title], authors: rec.book.authors })
-    );
-    if (!repeat && !shownBookIds.includes(rec.book.id)) results.push(rec);
+  const results = newBooks(found, [], shownBookIds);
+  let recs = prism ? await withCheckedMatches(results, search, prism) : results;
+  if (prism === 'act' && !language && recs.length < ENOUGH_BOOKS) {
+    const more = newBooks(await moreBooks(search), results, shownBookIds);
+    recs = [...recs, ...(await withCheckedMatches(more, search, prism))];
   }
-  const recs = (prism ? await withCheckedMatches(results, search, prism) : results).slice(0, 12);
+  recs = recs.slice(0, 12);
 
   return localReasons ? localizeReasons(recs, deadline) : recs;
 }

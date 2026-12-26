@@ -8,7 +8,7 @@
  * in core.ts). Test searches score every book, reasons included.
  *
  * The search never depends on it: when Prism is slow, refuses or answers
- * nonsense, checkMatches() returns null and the books are shown unchecked.
+ * nonsense, checkMatches() says why and the books are shown unchecked.
  */
 import { errorSummary } from '../shared/redact.ts';
 
@@ -16,6 +16,7 @@ const DECISIONS_URL = 'https://api.sarvam.ai/v2/systemone';
 const MODEL = 'sarvam-prism';
 /** The most a reader waits for the check. */
 export const PRISM_TIMEOUT_MS = 3_000;
+const RETRY_NEEDS_MS = 1_000;
 
 // Prism's own pause: a refusal here mustn't stop 105B from picking books.
 const PAUSE_MS: Record<number, number> = {
@@ -53,13 +54,14 @@ const REASON_TRUE = {
 const probability = (answer: any): number | undefined =>
   typeof answer?.noul === 'number' && answer.noul >= 0 && answer.noul <= 1 ? answer.noul : undefined;
 
-/** One check per book, in the same order, or null when Prism can't answer in time. */
+/** One check per book, in the same order, or why Prism gave none. */
 export async function checkMatches(
   request: { mood: string; avoid: string[] },
   books: BookToCheck[],
   timeoutMs: number
-): Promise<MatchCheck[] | null> {
-  if (books.length === 0 || Date.now() < pausedUntil) return null;
+): Promise<{ checks: MatchCheck[]; failed?: undefined } | { checks?: undefined; failed: string }> {
+  if (books.length === 0) return { checks: [] };
+  if (Date.now() < pausedUntil) return { failed: 'paused after a refusal' };
 
   const state = {
     reader_request: request.mood,
@@ -84,30 +86,52 @@ export async function checkMatches(
     })
   );
 
+  const body = JSON.stringify({ model: MODEL, state, questions });
+  const deadline = Date.now() + timeoutMs;
+  let result = await askPrism(body, timeoutMs);
+  // An answer takes about 0.2 s, so a failure that comes back quickly is worth one more try.
+  const left = deadline - Date.now();
+  if (result.passing && left >= RETRY_NEEDS_MS) result = await askPrism(body, left);
+  if (!result.answers) return { failed: result.failed ?? 'unknown' };
+
+  const { answers } = result;
+  const checks = books.map((_, i) => ({
+    fits: probability(answers[`fits_${i + 1}`]),
+    reasonTrue: probability(answers[`reason_${i + 1}`]),
+  }));
+  return checks.some((c) => c.fits !== undefined) ? { checks } : { failed: 'answer had no usable probabilities' };
+}
+
+interface PrismResult {
+  answers?: Record<string, any>;
+  /** Why there is no answer. Never holds what the reader typed. */
+  failed?: string;
+  /** True for a failure that may be gone a moment later. */
+  passing?: boolean;
+}
+
+async function askPrism(body: string, timeoutMs: number): Promise<PrismResult> {
+  const fail = (failed: string, passing = false): PrismResult => {
+    console.error(`[prism] ${failed}`);
+    return { failed, passing };
+  };
   try {
     const res = await fetch(DECISIONS_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'api-subscription-key': process.env.SARVAM_API_KEY?.trim() ?? '' },
-      body: JSON.stringify({ model: MODEL, state, questions }),
+      body,
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
-      console.error(`[prism] HTTP ${res.status}`);
       if (PAUSE_MS[res.status]) pausedUntil = Date.now() + PAUSE_MS[res.status];
-      return null;
+      return fail(`HTTP ${res.status}`, res.status >= 500);
     }
-    const answers = (await res.json())?.answers;
-    const checks = books.map((_, i) => ({
-      fits: probability(answers?.[`fits_${i + 1}`]),
-      reasonTrue: probability(answers?.[`reason_${i + 1}`]),
-    }));
-    if (checks.some((c) => c.fits !== undefined)) return checks;
-    console.error('[prism] answer had no usable probabilities');
-    return null;
+    return { answers: (await res.json())?.answers ?? {} };
   } catch (err) {
-    // A JSON parse error can quote the answer, so only its kind is logged.
-    console.error('[prism]', err instanceof SyntaxError ? 'answer was not valid JSON' : errorSummary(err));
-    return null;
+    // A JSON parse error can quote the answer, so only its kind is given.
+    if (err instanceof SyntaxError) return fail('answer was not valid JSON');
+    const timedOut = (err as Error)?.name === 'TimeoutError';
+    return fail(timedOut ? 'timed out' : errorSummary(err), !timedOut);
   }
 }
 
