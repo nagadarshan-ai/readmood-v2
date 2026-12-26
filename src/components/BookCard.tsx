@@ -4,7 +4,7 @@ import { BookCover } from './BookCover';
 import { MatchLabel } from './MatchLabel';
 import { Button } from './Button';
 import { ListenButton } from './ListenButton';
-import { Plus, Check, Bookmark, Star, ExternalLink, ThumbsDown, Sparkles, Smile, Frown, Share } from 'lucide-react';
+import { Plus, Check, Bookmark, Star, ExternalLink, ThumbsDown, Sparkles, Smile, Frown } from 'lucide-react';
 import { getFeedbackForBook, saveMoodFeedback } from '../api/moodFeedback';
 import { trackFeedback } from '../api/analytics';
 import { getBookLink } from '../utils/bookLinks';
@@ -27,7 +27,6 @@ interface BookCardProps {
   onAddToShelf?: (book: Book) => void;
   onMoreLikeThis?: (book: Book) => void;
   onNotWhatIWanted?: (book: Book) => void;
-  onShare?: () => void;
   isSaved?: boolean;
   className?: string;
 }
@@ -45,7 +44,6 @@ export const BookCard: React.FC<BookCardProps> = ({
   onAddToShelf,
   onMoreLikeThis,
   onNotWhatIWanted,
-  onShare,
   isSaved = false,
   className = '',
 }) => {
@@ -251,20 +249,6 @@ export const BookCard: React.FC<BookCardProps> = ({
               >
                 {isSaved || justAdded ? 'On shelf' : 'Add to shelf'}
               </Button>
-
-              {onShare && (
-                <Button
-                  size="sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onShare();
-                  }}
-                  icon={<Share className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />}
-                  className="!bg-[#B8472C] !text-[#FFFDF8]"
-                >
-                  Share
-                </Button>
-              )}
 
               {/* Deep link to this specific work; hidden when we only have a homepage/search URL */}
               {readMore && (

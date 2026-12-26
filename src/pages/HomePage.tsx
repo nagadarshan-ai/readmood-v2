@@ -33,8 +33,6 @@ import {
 } from '../../shared/filters.ts';
 import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
-import { openShare, toShareBook } from '../share/openShare';
-import { toOverview } from '../../shared/text.ts';
 import { PersonalRows } from '../components/PersonalRows';
 import { QuoteCarousel } from '../components/QuoteCarousel';
 import { useVoiceInput } from '../components/useVoiceInput';
@@ -756,15 +754,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                 aboutYou={rec.aboutYou}
                 onSelectBook={onSelectBook}
                 onAddToShelf={onAddToShelf}
-                onShare={() =>
-                  openShare({
-                    kind: 'mood',
-                    book: toShareBook(rec.book),
-                    mood: moodFromDiscoverQuery(lastQuery),
-                    reason: rec.reason,
-                    about: toOverview(rec.book.summary),
-                  })
-                }
                 isSaved={savedBookIds?.has(rec.book.id)}
               />
             ))}

@@ -7,6 +7,7 @@ import {
   WifiOff,
   User,
   Gift,
+  Fingerprint,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { SyncStatus } from './SyncStatus';
@@ -22,7 +23,8 @@ export type NavTab =
   | 'settings'
   | 'signin'
   | 'signup'
-  | 'gifts';
+  | 'gifts'
+  | 'bookprint';
 
 interface AppShellProps {
   currentTab: NavTab;
@@ -86,6 +88,11 @@ export const AppShell: React.FC<AppShellProps> = ({
           id: 'insights',
           label: 'Insights',
           icon: <BarChart2 className="w-5 h-5" strokeWidth={1.5} />,
+        },
+        {
+          id: 'bookprint',
+          label: 'Bookprint',
+          icon: <Fingerprint className="w-5 h-5" strokeWidth={1.5} />,
         },
         {
           id: 'gifts',
@@ -278,7 +285,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--color-card)] border-t border-[var(--color-line)] px-2 py-1.5 flex items-center justify-around shadow-[0_-2px_8px_rgba(0,0,0,0.04)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--color-card)] border-t border-[var(--color-line)] px-1 py-1.5 flex items-center justify-around shadow-[0_-2px_8px_rgba(0,0,0,0.04)]"
       >
         {navItems.map((item) => {
           const isActive = currentTab === item.id;
@@ -287,7 +294,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
-              className={`flex flex-col items-center justify-center min-w-[54px] min-h-[48px] px-2 py-1 rounded-[8px] transition-colors cursor-pointer select-none ${
+              className={`flex flex-col items-center justify-center flex-1 min-w-0 max-w-[96px] min-h-[48px] py-1 rounded-[8px] transition-colors cursor-pointer select-none ${
                 isActive
                   ? 'text-[#B8432A] font-medium'
                   : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'

@@ -45,13 +45,29 @@
       "destination": "/api/gift-router?route=public&giftId=:giftId"
     },
     {
+      "source": "/b/:id",
+      "destination": "/api/bookprint-router?route=page&id=:id"
+    },
+    {
+      "source": "/api/bookprints",
+      "destination": "/api/bookprint-router?route=collection"
+    },
+    {
+      "source": "/api/bookprints/:id/:action(picture|report)",
+      "destination": "/api/bookprint-router?route=:action&id=:id"
+    },
+    {
+      "source": "/api/bookprints/:id",
+      "destination": "/api/bookprint-router?route=one&id=:id"
+    },
+    {
       "source": "/((?!api(?:/|$)).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
     {
-      "source": "/((?!api/|g/).*)",
+      "source": "/((?!api/|g/|b/).*)",
       "headers": [
         {
           "key": "X-Content-Type-Options",
@@ -81,6 +97,23 @@
     },
     {
       "source": "/g/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+        }
+      ]
+    },
+    {
+      "source": "/b/(.*)",
       "headers": [
         {
           "key": "X-Content-Type-Options",

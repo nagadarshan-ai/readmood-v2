@@ -1,11 +1,11 @@
 /**
  * GET /api/cover?gb=<volume id> | ol=<cover number> | isbn=<ISBN>
  *
- * Passes on one book cover, so the browser can draw it into a share card (Google Books
+ * Passes on one book cover, so the browser can draw it into a Bookprint (Google Books
  * doesn't allow that directly). Takes an id rather than an address, and follows
  * redirects only to the hosts the covers really live on.
  */
-import { COVER_IDS } from '../shared/share.ts';
+import { COVER_IDS } from '../shared/bookprint.ts';
 import { apiRoute, HttpError, queryParam } from './http.ts';
 import { clientIp, rateLimit } from './security.ts';
 

@@ -167,13 +167,14 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 11.4 | Firestore rules | Readers only see their own data | `npm run test:rules` (*emulator*) |
 | 11.5 | Missing server credentials | 500 `server_misconfigured`, never 401 | `server/security.test.ts`, `flow.test.ts` |
 
-## 12. Share cards
+## 12. Bookprint
 
 | # | Check | Expected | Auto |
 |---|---|---|---|
-| 12.1 | Share on a suggested book | "I felt …" picture and message; a search with no mood in it names none | `shared/share.test.ts`, `npm run test:e2e:share` (*emulator*) |
-| 12.2 | Finish a book, or Share in Library → Finished | Pages and reading time; no time for a book read earlier | same |
-| 12.3 | Mood after reading | "Share this change" only when the mood got better | same |
-| 12.4 | Hide switch | Mood or time leaves the picture and the message | same |
-| 12.5 | Share on a real iPhone and Android phone | The phone's share menu opens with the picture; the message is copied | — |
-| 12.6 | Book cover in the picture | Real cover, or a plain one if none is found | `server/cover.test.ts` |
+| 12.1 | Choose each design | The picture and message change; a book with no page count shows none | `npm run test:e2e:bookprint` (*emulator*) |
+| 12.2 | Hide mood, time, numbers or name | Gone from the picture, the pattern and the message | `shared/bookprint.test.ts`, *emulator* |
+| 12.3 | English, हिन्दी, ಕನ್ನಡ | The message is written again in that language | `shared/bookprint.test.ts` |
+| 12.4 | WhatsApp, LinkedIn, X | Each opens with the message and a link; the post shows the picture | *emulator* (addresses only) |
+| 12.5 | Instagram | Phone: share menu with the tall picture. Computer: the picture is downloaded and Instagram opens | *emulator* |
+| 12.6 | Turn a link off | The page and picture are gone within five minutes | `server/bookprints.test.ts`, *emulator* |
+| 12.7 | Delete the account | All its links are gone | `server/bookprints.test.ts` |

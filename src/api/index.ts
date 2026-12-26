@@ -363,6 +363,16 @@ export async function deleteUserAccountAndData(): Promise<void> {
     }
   }
 
+  // Bookprint: turn off every link (server-only data).
+  try {
+    const { deleteAllBookprints } = await import('./bookprints');
+    await deleteAllBookprints();
+  } catch (err) {
+    if ((err as { status?: number })?.status !== 503) {
+      throw new Error('Could not remove your Bookprint links. Please try again before deleting your account.');
+    }
+  }
+
   const deleteSubcollection = async (sub: string) => {
     const colRef = collection(db, 'users', uid, sub);
     try {
@@ -559,15 +569,6 @@ export function sanitizeForFirestore<T extends Record<string, any>>(obj: T): T {
 /** Fired when a book was marked finished sooner than it could have been read (FinishPrompt asks about it). */
 export const FINISH_CHECK_EVENT = 'readmood:finish-check';
 
-/** Fired when a book has just been finished with ReadMood (FinishPrompt offers to share it). */
-export const FINISHED_EVENT = 'readmood:finished';
-
-function announceFinished(before: ShelfItem | undefined, after: ShelfItem) {
-  if (typeof window !== 'undefined' && after.shelf === 'finished' && before?.shelf !== 'finished' && after.finishedHow !== 'read_earlier') {
-    window.dispatchEvent(new CustomEvent(FINISHED_EVENT, { detail: { bookId: after.bookId, title: after.book?.title } }));
-  }
-}
-
 function askWhenRead(item: ShelfItem) {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(FINISH_CHECK_EVENT, { detail: { bookId: item.bookId, title: item.book?.title } }));
@@ -671,7 +672,6 @@ export async function addToShelf(
 
   save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', bookId), sanitizeForFirestore(updatedItem)));
   if (tooQuick) askWhenRead(updatedItem);
-  announceFinished(existing, updatedItem);
 
   return updatedItem;
 }
@@ -728,7 +728,6 @@ export async function updateShelf(bookId: string, updates: Partial<ShelfItem>): 
   saveLocalShelves(localItems);
 
   save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', bookId), sanitizeForFirestore(updatedItem), { merge: true }));
-  announceFinished(existing, updatedItem);
 
   return updatedItem;
 }
@@ -885,7 +884,6 @@ export async function logProgressSession(
   }
 
   if (tooQuick) askWhenRead(updatedItem);
-  if (!alreadyFinished) announceFinished(undefined, updatedItem);
 
   return { item: updatedItem, session: createdSession };
 }
@@ -992,7 +990,6 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
   const localItems = getLocalShelves();
   const existingIdx = localItems.findIndex((i) => i.bookId === input.bookId);
   let updatedShelfItem: ShelfItem | null = null;
-  const shelfBefore = localItems[existingIdx];
   let tooQuick = false;
 
   if (existingIdx >= 0) {
@@ -1041,7 +1038,6 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
     save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', input.bookId), sanitizeForFirestore(item), { merge: true }));
   }
   if (tooQuick && updatedShelfItem) askWhenRead(updatedShelfItem);
-  if (updatedShelfItem) announceFinished(shelfBefore, updatedShelfItem);
 
   return session;
 }

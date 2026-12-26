@@ -9,7 +9,7 @@
 import { ImageResponse } from '@vercel/og';
 import { GiftIdSchema } from '../../shared/gifts/schemas.ts';
 import { postmarkText } from '../../shared/gifts/config.ts';
-import { apiRoute, HttpRequest, queryParam } from '../http.ts';
+import { apiRoute, HttpRequest, HttpResponse, queryParam } from '../http.ts';
 import { clientIp, rateLimit } from '../security.ts';
 import { getGift, isAvailable, GiftDoc } from './service.ts';
 import { escapeHtml } from '../../shared/format.ts';
@@ -88,11 +88,24 @@ export function setSpaShellLoader(loader: ShellLoader): void {
  * no reload loop.
  */
 export function fallbackShell(giftId: string): string {
-  const target = `/?g=${encodeURIComponent(giftId.slice(0, 64))}`;
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta http-equiv="refresh" content="0;url=${escapeHtml(target)}" /></head><body><p><a href="${escapeHtml(target)}">Open your gift</a></p></body></html>`;
+  return redirectPage(`/?g=${encodeURIComponent(giftId.slice(0, 64))}`, 'Open your gift');
 }
 
-export function injectGiftMeta(shell: string, meta: { title: string; description: string; image: string; url: string }): string {
+function redirectPage(target: string, label: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta http-equiv="refresh" content="0;url=${escapeHtml(target)}" /></head><body><p><a href="${escapeHtml(target)}">${label}</a></p></body></html>`;
+}
+
+export interface PageMeta {
+  title: string;
+  description: string;
+  /** 1200 × 630. */
+  image: string;
+  imageType?: string;
+  imageAlt?: string;
+  url: string;
+}
+
+export function injectGiftMeta(shell: string, meta: PageMeta): string {
   const tags = [
     `<title>${escapeHtml(meta.title)} · ReadMood</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
@@ -103,10 +116,10 @@ export function injectGiftMeta(shell: string, meta: { title: string; description
     `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:image" content="${escapeHtml(meta.image)}" />`,
-    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:type" content="${meta.imageType ?? 'image/png'}" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="A sealed envelope from ReadMood" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(meta.imageAlt ?? 'A sealed envelope from ReadMood')}" />`,
     `<meta property="og:url" content="${escapeHtml(meta.url)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
@@ -156,24 +169,33 @@ export const giftPageHandler = apiRoute({
           url: `${origin}/g/${encodeURIComponent(giftId.slice(0, 64))}`,
         };
 
-    let shell: string;
-    try {
-      shell = await shellLoader(req, origin);
-    } catch {
-      shell = fallbackShell(giftId);
-    }
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('X-Frame-Options', 'DENY');
-    if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
-      res.setHeader('Content-Security-Policy', GIFT_PAGE_CSP);
-    }
     // Short CDN cache so a revoked gift's preview disappears quickly.
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
-    return res.status(gift ? 200 : 404).send(injectGiftMeta(shell, meta));
+    return sendAppPage(req, res, { status: gift ? 200 : 404, meta, fallback: `/?g=${encodeURIComponent(giftId.slice(0, 64))}`, cache: 'public, max-age=0, s-maxage=300' });
   },
 });
+
+/** The app's own page with a link preview in it, for links people open outside the app. */
+export async function sendAppPage(
+  req: HttpRequest,
+  res: HttpResponse,
+  { status, meta, fallback, cache }: { status: number; meta: PageMeta; fallback: string; cache: string }
+): Promise<unknown> {
+  let shell: string;
+  try {
+    shell = await shellLoader(req, requestOrigin(req));
+  } catch {
+    shell = redirectPage(fallback, 'Open ReadMood');
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
+    res.setHeader('Content-Security-Policy', GIFT_PAGE_CSP);
+  }
+  res.setHeader('Cache-Control', cache);
+  return res.status(status).send(injectGiftMeta(shell, meta));
+}
 
 // ---------------------------------------------------------------------------
 // OG image
