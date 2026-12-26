@@ -10,6 +10,8 @@ import { TEST_BOOKS } from '../tests/fixtures/books.ts';
 
 /** Stands in for Sarvam's chat endpoint: gets the request body, returns a response. */
 const sarvam = vi.fn();
+/** Stands in for Prism. Down unless a test says otherwise, so the books stay unchecked. */
+const prism = vi.fn();
 const answer = (content: string) => json({ choices: [{ message: { content } }] });
 
 const ENV = ['SARVAM_API_KEY', 'GOOGLE_BOOKS_API_KEY'] as const;
@@ -56,8 +58,11 @@ beforeEach(() => {
   for (const k of ENV) saved[k] = process.env[k];
   sarvam.mockReset();
   fetchMock.mockReset();
+  prism.mockReset().mockImplementation(async () => json({}, 503));
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
-    String(url).startsWith('https://api.sarvam.ai/') ? sarvam(JSON.parse(String(init?.body)), init) : fetchMock(url, init)
+    String(url) === 'https://api.sarvam.ai/v2/systemone'
+      ? prism(JSON.parse(String(init?.body)), init)
+      : String(url).startsWith('https://api.sarvam.ai/') ? sarvam(JSON.parse(String(init?.body)), init) : fetchMock(url, init)
   );
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -235,6 +240,103 @@ describe('getPipelineRecommendations', () => {
 
     const out = await getPipelineRecommendations('I need a good laugh');
     expect(out.recommendations.every((r) => !/summary of/i.test(r.book.title))).toBe(true);
+  });
+});
+
+describe('the Prism check', () => {
+  /** Prism's answers by book number; anything not given is a confident yes. */
+  const prismSays = (nouls: Record<string, number>) =>
+    prism.mockImplementation(async (body) =>
+      json({ answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { type: 'noul', noul: nouls[id] ?? 0.95 }])) })
+    );
+  const search = async (mood = 'something calm') => {
+    sarvamPicks();
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+    return { getPipelineRecommendations, recs: (await getPipelineRecommendations(mood, ['war'])).recommendations };
+  };
+
+  it('removes a poor fit, replaces a doubtful reason with catalogue facts, and labels by fit', async () => {
+    prismSays({ fits_1: 0.1, fits_2: 0.3, fits_3: 0.6, reason_4: 0.2 });
+    const { recs } = await search();
+
+    expect(recs).toHaveLength(11);
+    expect(recs.slice(0, 3).map((r) => [r.book.title, r.matchLabel, r.reason])).toEqual([
+      ['Quiet Harbour 2', 'Worth a look', 'Calm reason 2.'],
+      ['Quiet Harbour 3', 'Good match', 'Calm reason 3.'],
+      ['Quiet Harbour 4', 'Strong match', 'Google Books lists this book under: Fiction.'],
+    ]);
+    expect(recs[2].whyItFits).toEqual([recs[2].reason]);
+    expect(recs.every((r) => r.fitChecked)).toBe(true);
+  });
+
+  it('asks everything in one request, and keeps the reason out of the question about fit', async () => {
+    prismSays({});
+    await search();
+
+    expect(prism).toHaveBeenCalledTimes(1);
+    const [body, init] = prism.mock.calls[0];
+    expect(init.headers['api-subscription-key']).toBe('test-key');
+    expect(body.model).toBe('sarvam-prism');
+    expect(Object.keys(body.questions)).toHaveLength(24);
+    expect(body.state).toMatchObject({ reader_request: 'something calm', topics_to_avoid: ['war'], books: { book_1: { title: 'Quiet Harbour 1', subjects: ['Fiction'] } } });
+    expect(JSON.stringify([body.state, body.questions.fits_1])).not.toContain('Calm reason');
+    expect(body.questions.reason_1.instructions).toContain('Calm reason 1.');
+  });
+
+  it.each([
+    ['refuses', () => json({}, 403)],
+    ['sends junk', () => json({ answers: { fits_1: { noul: 'yes' } } })],
+    ['fails', () => Promise.reject(new DOMException('something calm', 'TimeoutError'))],
+  ])('when Prism %s: shows the books as before, and 105B keeps working', async (_, reply) => {
+    prism.mockImplementation(async () => reply());
+    const { getPipelineRecommendations, recs } = await search();
+
+    expect(recs).toHaveLength(12);
+    expect(recs.every((r) => r.matchLabel === 'Strong match' && r.fitChecked === undefined)).toBe(true);
+    expect((await getPipelineRecommendations('another mood')).recommendations).toHaveLength(12);
+  });
+
+  it('gives up on a slow answer after its time limit', async () => {
+    prism.mockImplementation((_, init) => new Promise((_ok, fail) => init.signal.addEventListener('abort', () => fail(init.signal.reason))));
+    vi.resetModules();
+    const { checkMatches } = await import('./prism.ts');
+    expect(await checkMatches({ mood: 'calm', avoid: [] }, [{ title: 'Emma', authors: ['Jane Austen'], details: { subjects: [] } }], 20)).toBeNull();
+  });
+
+  it('acts in Indian languages only when Prism is very sure', async () => {
+    const { judge } = await import('./prism.ts');
+    expect([judge({ fits: 0.1, reasonTrue: 0.2 }, false).keep, judge({ fits: 0.1 }, true).keep, judge({ fits: 0.02 }, true).keep]).toEqual([false, true, false]);
+    expect([judge({ fits: 0.9, reasonTrue: 0.2 }, false), judge({ fits: 0.9, reasonTrue: 0.2 }, true)]).toMatchObject([{ doubtReason: true }, { doubtReason: false }]);
+  });
+
+  it('leaves gift searches alone', async () => {
+    const { getPipelineRecommendations } = await search();
+    prism.mockClear();
+    await getPipelineRecommendations('a gift', [], [], undefined, { localReasons: false });
+    expect(prism).not.toHaveBeenCalled();
+  });
+
+  it("Susanna's Seven Husbands in a calm Hindi search: a wrong reason becomes catalogue facts in Hindi, a sure misfit goes", async () => {
+    const reason = 'हल्के-फुल्के और सुकून भरे किस्से।';
+    const run = async (nouls: Record<string, number>) => {
+      prismSays(nouls);
+      sarvam.mockImplementation(async (body) =>
+        body.input !== undefined
+          ? json({ translated_text: `अनुवाद: ${body.input}` })
+          : answer(JSON.stringify({ books: body.response_format.json_schema.name === 'shelf_picks' ? [] : [{ title: "Susanna's Seven Husbands", titleLatin: "Susanna's Seven Husbands", author: 'Ruskin Bond', authorLatin: 'Ruskin Bond', reason }] }))
+      );
+      fetchMock.mockImplementation(async (url: string) =>
+        json(url.includes('googleapis.com') ? {} : { docs: [{ key: '/works/OL16506394W', title: "Susanna's Seven Husbands", author_name: ['Ruskin Bond'], language: ['hin'], subject: ['English literature'], first_publish_year: 2011 }] })
+      );
+      const { getPipelineRecommendations } = await load(WITH_SARVAM);
+      return (await getPipelineRecommendations('मुझे सुकून देने वाली किताब चाहिए')).recommendations;
+    };
+
+    expect(await run({ fits_1: 0.1, reason_1: 0.03 })).toMatchObject([
+      { matchLabel: 'Worth a look', reason: 'अनुवाद: The library catalogue lists this book under: English literature, first published in 2011.', reasonLang: 'hi' },
+    ]);
+    expect(await run({ fits_1: 0.02 })).toEqual([]);
   });
 });
 
