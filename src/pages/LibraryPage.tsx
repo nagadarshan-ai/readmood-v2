@@ -34,6 +34,8 @@ import { BeforeMoodField, useBeforeMood } from '../components/MoodPicker';
 import type { SessionMoodInput } from '../api';
 import { NumberField } from '../components/NumberField';
 import { pageReached } from '../utils/readingLog';
+import { shareFinished } from '../share/openShare';
+import type { MoodId } from '../../shared/moodMemory/moods.ts';
 import { clampInt, countedBookMinutes, MAX_BOOK_PAGES, MAX_SESSION_MINUTES, minutesLeftOn, minutesLimitMessage, NOTES_MAX } from '../../shared/limits.ts';
 import { utcDay } from '../../shared/format.ts';
 import {
@@ -47,6 +49,7 @@ import {
   History,
   Trash2,
   Gift,
+  Share,
 } from 'lucide-react';
 
 function getFallbackBook(bookId: string, totalPages: number = 300): Book {
@@ -115,7 +118,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
   // Mood Memory: before-mood for the progress modal, after-mood prompt for both save paths.
   const progressBeforeMood = useBeforeMood(Boolean(loggingItem));
-  const [afterPrompt, setAfterPrompt] = useState<{ sessionId: string; bookTitle?: string } | null>(null);
+  const [afterPrompt, setAfterPrompt] = useState<{ sessionId: string; book?: Book; moodBefore?: MoodId } | null>(null);
 
   // Real-time subscription to shelves and sessions
   useEffect(() => {
@@ -180,7 +183,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     const session = await recordReadingSession(data);
     // Only ask "how do you feel now?" if the reader didn't turn prompts off.
     if (progressBeforeMood.promptsEnabled) {
-      setAfterPrompt({ sessionId: session.id, bookTitle: data.book?.title });
+      setAfterPrompt({ sessionId: session.id, book: data.book, moodBefore: session.moodBefore });
     }
   };
 
@@ -223,7 +226,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     setIsSavingLog(false);
     setLoggingItem(null);
     if (session && progressBeforeMood.promptsEnabled) {
-      setAfterPrompt({ sessionId: session.id, bookTitle: loggingItem.book.title });
+      setAfterPrompt({ sessionId: session.id, book: loggingItem.book, moodBefore: session.moodBefore });
     }
   };
 
@@ -492,7 +495,17 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                             : `Updated ${item.lastUpdated}`}
                         </span>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {item.shelf === 'finished' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => shareFinished(item, book, sessions)}
+                              icon={<Share className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />}
+                            >
+                              Share
+                            </Button>
+                          )}
                           {item.shelf === 'want_to_read' ? (
                             <Button
                               variant="secondary"
@@ -719,7 +732,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       {/* Mood Memory: "How do you feel now?" after a session is saved */}
       <MoodAfterPrompt
         sessionId={afterPrompt?.sessionId ?? null}
-        bookTitle={afterPrompt?.bookTitle}
+        book={afterPrompt?.book}
+        moodBefore={afterPrompt?.moodBefore}
         onClose={() => setAfterPrompt(null)}
       />
 

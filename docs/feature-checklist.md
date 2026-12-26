@@ -166,3 +166,14 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 11.3 | Nightly rollup cron | Runs ~01:00 IST; admin "Last updated" moves | `shared/analytics/rollup.test.ts` |
 | 11.4 | Firestore rules | Readers only see their own data | `npm run test:rules` (*emulator*) |
 | 11.5 | Missing server credentials | 500 `server_misconfigured`, never 401 | `server/security.test.ts`, `flow.test.ts` |
+
+## 12. Share cards
+
+| # | Check | Expected | Auto |
+|---|---|---|---|
+| 12.1 | Share on a suggested book | "I felt …" picture and message; a search with no mood in it names none | `shared/share.test.ts`, `npm run test:e2e:share` (*emulator*) |
+| 12.2 | Finish a book, or Share in Library → Finished | Pages and reading time; no time for a book read earlier | same |
+| 12.3 | Mood after reading | "Share this change" only when the mood got better | same |
+| 12.4 | Hide switch | Mood or time leaves the picture and the message | same |
+| 12.5 | Share on a real iPhone and Android phone | The phone's share menu opens with the picture; the message is copied | — |
+| 12.6 | Book cover in the picture | Real cover, or a plain one if none is found | `server/cover.test.ts` |

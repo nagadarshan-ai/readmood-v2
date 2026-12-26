@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Share, X } from 'lucide-react';
 import { Helped, MoodId } from '../../shared/moodMemory/moods.ts';
 import { updateSessionMood } from '../api/moodMemory';
 import { MoodPicker } from './MoodPicker';
 import { Button } from './Button';
+import { feltBetter } from '../../shared/share.ts';
+import { getMood } from '../../shared/moodMemory/moods.ts';
+import { openShare, toShareBook } from '../share/openShare';
+import type { Book } from '../api/types';
 
 interface MoodAfterPromptProps {
   /** The session that was just saved; null hides the prompt. */
   sessionId: string | null;
-  bookTitle?: string;
+  book?: Book;
+  /** The mood the reader started with, to offer a card when it got better. */
+  moodBefore?: MoodId;
   onClose: () => void;
 }
 
@@ -18,7 +24,7 @@ const helpedLabel = (h: Helped) => (h < 0 ? 'Worse' : h > 0 ? 'Better' : 'Same')
  * Shown after a session is saved. The session is already stored, so every
  * choice here is optional and saved in the background — nothing blocks.
  */
-export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, bookTitle, onClose }) => {
+export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, book, moodBefore, onClose }) => {
   const [moodAfter, setMoodAfter] = useState<MoodId | null>(null);
   const [helped, setHelped] = useState<Helped | null>(null);
 
@@ -47,6 +53,8 @@ export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, boo
     void updateSessionMood(sessionId, { helped: value });
   };
 
+  const better = book && moodBefore && moodAfter && feltBetter(moodBefore, moodAfter) && helped !== -1;
+
   return (
     <div
       role="dialog"
@@ -67,7 +75,7 @@ export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, boo
             <h3 id="mood-after-title" className="font-serif text-lg font-bold mt-0.5">
               How do you feel now?
             </h3>
-            {bookTitle && <p className="text-xs text-[var(--color-muted)] truncate max-w-[280px]">After {bookTitle}</p>}
+            {book && <p className="text-xs text-[var(--color-muted)] truncate max-w-[280px]">After {book.title}</p>}
           </div>
           <button
             type="button"
@@ -109,6 +117,25 @@ export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, boo
             <span>Better</span>
           </div>
         </div>
+
+        {better && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-[#2F6B4F]/10 p-3">
+            <p className="text-sm">
+              You went from <strong>{getMood(moodBefore).label.toLowerCase()}</strong> to <strong>{getMood(moodAfter).label.toLowerCase()}</strong>.
+            </p>
+            <Button
+              size="sm"
+              onClick={() => {
+                onClose();
+                openShare({ kind: 'change', book: toShareBook(book), before: moodBefore, after: moodAfter });
+              }}
+              icon={<Share className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />}
+              className="!bg-[#B8472C] !text-[#FFFDF8]"
+            >
+              Share this change
+            </Button>
+          </div>
+        )}
 
         <div className="flex items-center justify-between pt-2 border-t border-[var(--color-line)]">
           <p className="text-[11px] text-[var(--color-muted)]">Private to you. Turn off in Settings.</p>

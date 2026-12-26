@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Check, Clock, History, Undo2, X } from 'lucide-react';
+import { BookOpen, Check, Clock, History, Share, Undo2, X } from 'lucide-react';
 import {
   FINISH_CHECK_EVENT,
+  FINISHED_EVENT,
   recordReadingSession,
   subscribeToReadingSessions,
   subscribeToShelves,
@@ -13,6 +14,7 @@ import { MAX_SESSION_MINUTES, MIN_SESSION_DATE, minutesLeftOn, minutesLimitMessa
 import { utcDay } from '../../shared/format.ts';
 import { Button } from './Button';
 import { NumberField } from './NumberField';
+import { shareFinished } from '../share/openShare';
 
 function duration(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -26,7 +28,8 @@ const fieldClass =
 /**
  * "When did you read this book?" Shown when a book is marked finished sooner than it
  * could have been read, whichever page that happened on. Until the reader answers, the
- * book is not finished; closing the prompt leaves it that way.
+ * book is not finished; closing the prompt leaves it that way. Also shown as "Finished!",
+ * with a card to share, whenever a book is finished.
  */
 export const FinishPrompt: React.FC = () => {
   const [asked, setAsked] = useState<{ bookId: string; title?: string } | null>(null);
@@ -55,7 +58,11 @@ export const FinishPrompt: React.FC = () => {
       });
     };
     window.addEventListener(FINISH_CHECK_EVENT, onAsk);
-    return () => window.removeEventListener(FINISH_CHECK_EVENT, onAsk);
+    window.addEventListener(FINISHED_EVENT, onAsk);
+    return () => {
+      window.removeEventListener(FINISH_CHECK_EVENT, onAsk);
+      window.removeEventListener(FINISHED_EVENT, onAsk);
+    };
   }, []);
 
   useEffect(() => {
@@ -165,8 +172,21 @@ export const FinishPrompt: React.FC = () => {
             <p className="text-sm text-[var(--color-muted)] flex items-center gap-2">
               <Check className="w-4 h-4 text-[#2F6B4F] shrink-0" /> It now counts towards your goal and stats.
             </p>
-            <div className="flex justify-end">
-              <Button size="sm" onClick={close}>
+            <div className="flex justify-end gap-2">
+              {item.book && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    close();
+                    shareFinished(item, item.book!, sessions);
+                  }}
+                  icon={<Share className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />}
+                  className="!bg-[#B8472C] !text-[#FFFDF8]"
+                >
+                  Share that I finished
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" onClick={close}>
                 Done
               </Button>
             </div>

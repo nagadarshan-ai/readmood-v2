@@ -175,6 +175,13 @@ vercel env run -- npm run test:e2e:deployed   # vercel env run supplies the prev
 
 See [docs/READER_DATA.md](docs/READER_DATA.md). Browser check against the emulators: `npm run test:e2e:reader`.
 
+### Share cards
+
+Readers can turn a suggested book, a finished book or a better mood into a picture and post it from their own account.
+The browser draws the picture (`src/share/drawCard.ts`), nothing is stored or posted by ReadMood, and the reader can hide their mood or reading time first.
+The words are in `shared/share.ts`. `GET /api/cover` supplies the book cover, because the cover sites don't let a page put their images in a picture; without one, the card shows a plain cover.
+Browser check against the emulators: `npm run test:e2e:share` (`LIVE_COVERS=1` uses the real cover sites).
+
 ### Firestore rules
 
 `firebase.json` targets the `(default)` database, so `firebase deploy --only firestore` deploys `firestore.rules` and `firestore.indexes.json` to it. The gift queries need no composite indexes.

@@ -48,6 +48,7 @@ Every `/api` function is wrapped by `guarded()`:
 | `GET /api/transcribe` (wakes the function) | public | — | 60 / 10 min per IP |
 | `POST /api/speak` | public | zod: title and reason length; only the 11 languages Bulbul speaks | 20 / 10 min per IP |
 | `POST /api/quotes` | public | zod | 30 / 10 min per IP |
+| `GET /api/cover` (book cover for a share card) | public | Google Books, Open Library or ISBN id patterns; it never takes an address, and follows redirects only to the cover sites | 60 / 10 min per IP (per instance) |
 | `POST /api/events` | signed-in (others ignored) | zod | 300 / h per reader (per instance) |
 | `GET /api/events?route=reader-id` | signed-in | — | 30 / h per reader (per instance) |
 | `POST /api/auth/email` | reset: public · verify: signed-in | zod | 10 / h per IP; 3 / h per email or reader |

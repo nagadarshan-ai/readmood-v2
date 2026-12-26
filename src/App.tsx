@@ -11,8 +11,11 @@ import { FinishPrompt } from './components/FinishPrompt';
 import { BookDetailModal } from './components/BookDetailModal';
 import { readPendingClaim } from './api/giftsPublic';
 import { OPEN_GIFT_EVENT } from './gift/openGift';
+import { OPEN_SHARE_EVENT } from './share/openShare';
+import type { ShareCard } from '../shared/share.ts';
 import { loadUsageAnalyticsPreference, trackSessionStart } from './api/analytics';
 
+const ShareCardDialog = lazy(() => import('./share/ShareCardDialog'));
 const GiftComposer = lazy(() => import('./gift/GiftComposer'));
 const GiftsSentPage = lazy(() => import('./gift/GiftsSentPage'));
 
@@ -73,6 +76,7 @@ export default function App() {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
   // Gift a Mood
+  const [shareCard, setShareCard] = useState<ShareCard | null>(null);
   const [giftComposer, setGiftComposer] = useState<{ bookId?: string } | null>(null);
   const [pendingGiftOpen, setPendingGiftOpen] = useState<{ bookId?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -180,6 +184,12 @@ export default function App() {
     },
     [session]
   );
+
+  useEffect(() => {
+    const onShare = (e: Event) => setShareCard((e as CustomEvent<ShareCard>).detail);
+    window.addEventListener(OPEN_SHARE_EVENT, onShare);
+    return () => window.removeEventListener(OPEN_SHARE_EVENT, onShare);
+  }, []);
 
   useEffect(() => {
     const onOpen = (e: Event) => openGiftComposer((e as CustomEvent<{ bookId?: string }>).detail?.bookId);
@@ -476,6 +486,12 @@ export default function App() {
       />
 
       <FinishPrompt />
+
+      {shareCard && (
+        <Suspense fallback={null}>
+          <ShareCardDialog card={shareCard} onClose={() => setShareCard(null)} />
+        </Suspense>
+      )}
 
       {giftComposer && (
         <Suspense fallback={null}>
