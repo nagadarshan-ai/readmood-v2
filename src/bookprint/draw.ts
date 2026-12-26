@@ -297,7 +297,7 @@ function drawMiddle(ctx: Ctx, print: Bookprint, cx: number, cy: number, width: n
 /** Words beside or under the print, inside `width`. */
 function drawBookWords(ctx: Ctx, print: Extract<Bookprint, { book: BookprintBook }>, x: number, y: number, width: number, big: number, { ink, muted, accent }: Colors) {
   let at = y;
-  if (print.kind === 'mood') at = write(ctx, 'ReadMood gave me', x, at, width, { size: big * 0.53, weight: 600, color: muted, lineHeight: 1.3 }) + big * 0.1;
+  if (print.kind === 'mood') at = write(ctx, 'ReadMood recommended', x, at, width, { size: big * 0.53, weight: 600, color: muted, lineHeight: 1.3 }) + big * 0.1;
   at = write(ctx, print.book.title, x, at, width, { size: big, minSize: big * 0.62, weight: 700, family: SERIF, color: ink, lines: 2 }) + big * 0.14;
   at = write(ctx, print.book.authors.join(', '), x, at, width, { size: big * 0.48, minSize: big * 0.4, color: muted, lineHeight: 1.3 }) + big * 0.14;
   if (print.kind === 'finished' && print.minutes) {

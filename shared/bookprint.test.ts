@@ -4,14 +4,14 @@ import { bookprintMessage, coverPath, MESSAGE_LANGUAGES, postHref, printShape, r
 
 const book = { title: 'Malgudi Days', authors: ['R. K. Narayan'], pages: 256 };
 const mood: Bookprint = { kind: 'mood', name: null, book, mood: 'stressed' };
-const finished: Bookprint = { kind: 'finished', name: null, book, minutes: 390 };
+const finished: Bookprint = { kind: 'finished', name: null, book, minutes: 390, earlier: false };
 const reader: Bookprint = { kind: 'reader', name: null, books: 24, minutes: 3910, mood: 'calm', languages: ['English'] };
 
 describe('bookprintMessage', () => {
   it('says what the reader felt and read', () => {
-    expect(bookprintMessage(mood, 'en')).toBe('I felt stressed, and ReadMood gave me Malgudi Days. What do you read when you feel this way?\n\nMade with ReadMood #Bookprint');
-    expect(bookprintMessage(finished, 'en')).toBe('I read Malgudi Days! 256 pages in 6 hr 30 min. What should I read next?\n\nMade with ReadMood #Bookprint');
-    expect(bookprintMessage(reader, 'en')).toBe('24 books and 65 hr of reading on ReadMood. What kind of reader are you?\n\nMade with ReadMood #Bookprint');
+    expect(bookprintMessage(mood, 'en')).toBe('I felt stressed, so my next read is Malgudi Days. What do you read when you feel this way?\n\nRecommended for my mood by ReadMood. #Bookprint');
+    expect(bookprintMessage(finished, 'en')).toBe('I just read Malgudi Days! 256 pages in 6 hr 30 min. What should I read next?\n\nTracked on ReadMood. #Bookprint');
+    expect(bookprintMessage(reader, 'en')).toBe('24 books and 65 hr of reading so far. What kind of reader are you?\n\nTracked on ReadMood. #Bookprint');
   });
 
   it('leaves out what is hidden, in every language', () => {
@@ -26,11 +26,12 @@ describe('bookprintMessage', () => {
   });
 
   it('puts the reader’s own thoughts in place of the question', () => {
-    expect(bookprintMessage(finished, 'en', ' Loved every page. ')).toBe('I read Malgudi Days! 256 pages in 6 hr 30 min. Loved every page.\n\nMade with ReadMood #Bookprint');
+    expect(bookprintMessage(finished, 'en', ' Loved every page. ')).toBe('I just read Malgudi Days! 256 pages in 6 hr 30 min. Loved every page.\n\nTracked on ReadMood. #Bookprint');
   });
 
   it('says they read a book only when they did', () => {
-    expect(bookprintMessage(mood, 'en')).not.toContain('I read');
+    expect(bookprintMessage(mood, 'en')).not.toMatch(/I (just )?read/);
+    expect(bookprintMessage({ ...finished, earlier: true }, 'en')).toContain('I read Malgudi Days!');
   });
 
   it('has no link', () => {

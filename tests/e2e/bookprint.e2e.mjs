@@ -149,7 +149,7 @@ try {
   page = await open('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36');
   await page.getByLabel('Book', { exact: true }).selectOption({ label: malgudi.title });
   await page.waitForFunction(() => document.querySelector('#bookprint-mood')?.value === 'stressed');
-  same((await message()).startsWith('I felt stressed, and ReadMood gave me Malgudi Days.'), true, 'the mood logged with the book is in the message');
+  same((await message()).startsWith('I felt stressed, so my next read is Malgudi Days.'), true, 'the mood logged with the book is in the message');
   const shown = await keep('mood');
   await page.screenshot({ path: `${SHOTS}/phone.png`, fullPage: true });
   same(await fits(), true, 'fits a 390 px phone');
@@ -163,7 +163,7 @@ try {
   same((await keep('mood-hidden')) !== shown, true, 'hiding draws a new picture');
 
   await page.getByLabel('Add your own thoughts').fill('It feels like home.');
-  const post = 'ReadMood gave me Malgudi Days as my next read. It feels like home.\n\nMade with ReadMood #Bookprint';
+  const post = 'My next read is Malgudi Days. It feels like home.\n\nRecommended by ReadMood. #Bookprint';
   const names = ['WhatsApp', 'Instagram', 'LinkedIn', 'X'];
   for (const [n, name] of names.entries()) {
     await platform(name).click();
@@ -219,7 +219,7 @@ try {
     });
   same(await copied(), [1200, 630], 'the picture is on the clipboard, ready to paste into X');
   await page.screenshot({ path: `${SHOTS}/computer-posted.png`, fullPage: true });
-  same([x.pathname, x.searchParams.get('text')], ['/intent/tweet', 'I read Bhagavad-Gita As It Is! 896 pages. What should I read next?\n\nMade with ReadMood #Bookprint'], 'X opens with the message and no link');
+  same([x.pathname, x.searchParams.get('text')], ['/intent/tweet', 'I just read Bhagavad-Gita As It Is! 896 pages. What should I read next?\n\nTracked on ReadMood. #Bookprint'], 'X opens with the message and no link');
 
   await page.getByLabel('Book', { exact: true }).selectOption({ label: long.title });
   await keep('finished-long-kannada');

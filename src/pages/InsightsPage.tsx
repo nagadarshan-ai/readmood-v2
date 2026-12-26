@@ -165,7 +165,7 @@ export const InsightsPage: React.FC<InsightsPageProps> = () => {
         <div className="rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-5 flex flex-col justify-between shadow-xs">
           <div className="flex items-center justify-between text-[var(--color-muted)] mb-2">
             <span className="text-xs uppercase tracking-wider font-semibold">
-              Read with ReadMood
+              Tracked on ReadMood
             </span>
             <Trophy className="w-4 h-4 text-[#E8B431]" strokeWidth={1.5} />
           </div>

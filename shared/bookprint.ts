@@ -33,7 +33,8 @@ export interface BookprintBook {
  */
 export type Bookprint = { name: string | null } & (
   | { kind: 'mood'; book: BookprintBook; mood: MoodId | null }
-  | { kind: 'finished'; book: BookprintBook; minutes: number | null }
+  /** `earlier`: read before ReadMood, so the message doesn't say "just". */
+  | { kind: 'finished'; book: BookprintBook; minutes: number | null; earlier: boolean }
   | { kind: 'reader'; books: number | null; minutes: number | null; mood: MoodId | null; languages: string[] }
 );
 
@@ -102,52 +103,56 @@ interface Words {
 function moodWords(title: string, mood: MoodId | null, lang: MessageLanguage): Words {
   if (lang === 'hi') {
     return mood
-      ? { opening: `${FELT.hi[mood]}, और ReadMood ने मुझे ${title} दी।`, question: 'ऐसे दिन आप क्या पढ़ते हैं?' }
-      : { opening: `ReadMood ने मुझे अगली किताब दी: ${title}।`, question: 'इसके बाद क्या पढ़ूँ?' };
+      ? { opening: `${FELT.hi[mood]}, इसलिए मेरी अगली किताब है ${title}।`, question: 'ऐसे दिन आप क्या पढ़ते हैं?' }
+      : { opening: `मेरी अगली किताब है ${title}।`, question: 'इसके बाद क्या पढ़ूँ?' };
   }
   if (lang === 'kn') {
     return mood
-      ? { opening: `${FELT.kn[mood]}. ReadMood ನನಗೆ ${title} ಕೊಟ್ಟಿತು.`, question: 'ಇಂಥ ದಿನ ನೀವು ಏನು ಓದುತ್ತೀರಿ?' }
-      : { opening: `ReadMood ನನಗೆ ಮುಂದಿನ ಪುಸ್ತಕ ಕೊಟ್ಟಿತು: ${title}.`, question: 'ಇದರ ನಂತರ ಏನು ಓದಲಿ?' };
+      ? { opening: `${FELT.kn[mood]}. ಅದಕ್ಕೆ ನನ್ನ ಮುಂದಿನ ಪುಸ್ತಕ ${title}.`, question: 'ಇಂಥ ದಿನ ನೀವು ಏನು ಓದುತ್ತೀರಿ?' }
+      : { opening: `ನನ್ನ ಮುಂದಿನ ಪುಸ್ತಕ ${title}.`, question: 'ಇದರ ನಂತರ ಏನು ಓದಲಿ?' };
   }
   return mood
-    ? { opening: `I felt ${getMood(mood).label.toLowerCase()}, and ReadMood gave me ${title}.`, question: 'What do you read when you feel this way?' }
-    : { opening: `ReadMood gave me ${title} as my next read.`, question: 'What should I read after it?' };
+    ? { opening: `I felt ${getMood(mood).label.toLowerCase()}, so my next read is ${title}.`, question: 'What do you read when you feel this way?' }
+    : { opening: `My next read is ${title}.`, question: 'What should I read after it?' };
 }
 
-function finishedWords({ title, pages }: BookprintBook, minutes: number | null, lang: MessageLanguage): Words {
+function finishedWords({ title, pages }: BookprintBook, minutes: number | null, earlier: boolean, lang: MessageLanguage): Words {
   const time = minutes ? TIME[lang](minutes) : '';
   if (lang === 'hi') {
     const facts = pages && time ? ` ${time} में ${pages} पन्ने।` : pages ? ` ${pages} पन्ने।` : time ? ` ${time} की पढ़ाई।` : '';
-    return { opening: `मैंने ${title} पूरी पढ़ ली!${facts}`, question: 'अब क्या पढ़ूँ?' };
+    return { opening: `${earlier ? `मैंने ${title} पढ़ी है!` : `मैंने अभी-अभी ${title} पढ़ी!`}${facts}`, question: 'अब क्या पढ़ूँ?' };
   }
   if (lang === 'kn') {
     const facts = pages && time ? ` ಓದಿದ ಸಮಯ ${time}, ಒಟ್ಟು ${pages} ಪುಟ.` : pages ? ` ಒಟ್ಟು ${pages} ಪುಟ.` : time ? ` ಓದಿದ ಸಮಯ ${time}.` : '';
-    return { opening: `ನಾನು ${title} ಓದಿ ಮುಗಿಸಿದೆ!${facts}`, question: 'ಮುಂದೆ ಏನು ಓದಲಿ?' };
+    return { opening: `${earlier ? `ನಾನು ${title} ಓದಿದ್ದೇನೆ!` : `ನಾನು ಈಗಷ್ಟೇ ${title} ಓದಿದೆ!`}${facts}`, question: 'ಮುಂದೆ ಏನು ಓದಲಿ?' };
   }
   const count = pages ? counted(pages, 'page', 'pages') : '';
   const facts = count && time ? ` ${count} in ${time}.` : count ? ` ${count}.` : time ? ` ${time} of reading.` : '';
-  return { opening: `I read ${title}!${facts}`, question: 'What should I read next?' };
+  return { opening: `I ${earlier ? 'read' : 'just read'} ${title}!${facts}`, question: 'What should I read next?' };
 }
 
 function readerWords(books: number | null, minutes: number | null, lang: MessageLanguage): Words {
   const time = minutes ? TIME[lang](minutes >= 60 ? minutes - (minutes % 60) : minutes) : '';
   if (lang === 'hi') {
     const facts = [books && `${books} ${books === 1 ? 'किताब' : 'किताबें'}`, time && `${time} की पढ़ाई`].filter(Boolean).join(', ');
-    return { opening: facts ? `ReadMood पर ${facts}।` : 'ReadMood पर यह है मेरा Bookprint।', question: 'आप कैसे पाठक हैं?' };
+    return { opening: facts ? `अब तक ${facts}।` : 'यह है मेरा Bookprint।', question: 'आप कैसे पाठक हैं?' };
   }
   if (lang === 'kn') {
     const facts = [books && `${books} ಪುಸ್ತಕ`, time && `${time} ಓದು`].filter(Boolean).join(', ');
-    return { opening: facts ? `ReadMood ನಲ್ಲಿ ${facts}.` : 'ReadMood ನಲ್ಲಿ ಇದು ನನ್ನ Bookprint.', question: 'ನೀವು ಎಂಥ ಓದುಗರು?' };
+    return { opening: facts ? `ಇಲ್ಲಿಯವರೆಗೆ ${facts}.` : 'ಇದು ನನ್ನ Bookprint.', question: 'ನೀವು ಎಂಥ ಓದುಗರು?' };
   }
   const facts = [books && counted(books, 'book', 'books'), time && `${time} of reading`].filter(Boolean).join(' and ');
-  return { opening: facts ? `${facts} on ReadMood.` : 'This is me as a reader on ReadMood.', question: 'What kind of reader are you?' };
+  return { opening: facts ? `${facts} so far.` : 'This is me as a reader.', question: 'What kind of reader are you?' };
 }
 
-const SIGNATURE: Record<MessageLanguage, string> = {
-  en: 'Made with ReadMood',
-  hi: 'ReadMood से बनाया',
-  kn: 'ReadMood ನಿಂದ ಮಾಡಿದ್ದು',
+/**
+ * ReadMood tracks the books people read and recommends books for their mood. Nobody reads
+ * a book on it, so no wording may say so.
+ */
+const SIGNATURE: Record<MessageLanguage, { tracked: string; recommended: string; forMyMood: string }> = {
+  en: { tracked: 'Tracked on ReadMood.', recommended: 'Recommended by ReadMood.', forMyMood: 'Recommended for my mood by ReadMood.' },
+  hi: { tracked: 'ReadMood पर ट्रैक किया।', recommended: 'ReadMood का सुझाव।', forMyMood: 'मेरे मूड के लिए ReadMood का सुझाव।' },
+  kn: { tracked: 'ReadMood ನಲ್ಲಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಿದ್ದು.', recommended: 'ReadMood ಸೂಚಿಸಿದ ಪುಸ್ತಕ.', forMyMood: 'ನನ್ನ ಮೂಡ್‌ಗೆ ReadMood ಸೂಚಿಸಿದ ಪುಸ್ತಕ.' },
 };
 
 export function messageWords(print: Bookprint, lang: MessageLanguage): Words & { signature: string } {
@@ -155,9 +160,10 @@ export function messageWords(print: Bookprint, lang: MessageLanguage): Words & {
     print.kind === 'mood'
       ? moodWords(print.book.title, print.mood, lang)
       : print.kind === 'finished'
-        ? finishedWords(print.book, print.minutes, lang)
+        ? finishedWords(print.book, print.minutes, print.earlier, lang)
         : readerWords(print.books, print.minutes, lang);
-  return { ...words, signature: `${SIGNATURE[lang]} #Bookprint` };
+  const about = print.kind !== 'mood' ? 'tracked' : print.mood ? 'forMyMood' : 'recommended';
+  return { ...words, signature: `${SIGNATURE[lang][about]} #Bookprint` };
 }
 
 /** The whole post. There is no link in it: the picture has the site's address. */
@@ -185,7 +191,7 @@ export function postHref(platform: Exclude<Platform, 'Instagram'>, message: stri
 export function linkText(kind: BookprintKind, title: string | null): { heading: string; title: string } {
   if (kind === 'mood') return { heading: 'A friend found this book on ReadMood', title: title || 'A book for my mood' };
   if (kind === 'finished') return { heading: 'A friend finished this book', title: title || 'A book I finished' };
-  return { heading: 'A friend reads with ReadMood', title: 'What kind of reader are you?' };
+  return { heading: 'A friend tracks their reading on ReadMood', title: 'What kind of reader are you?' };
 }
 
 // ---------------------------------------------------------------------------

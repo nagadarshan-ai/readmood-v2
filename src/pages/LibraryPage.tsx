@@ -500,7 +500,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                               onClick={() => handleChangeShelf(book.id, 'currently_reading')}
                               icon={<BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />}
                             >
-                              Start reading
+                              I’m reading this
                             </Button>
                           ) : (
                             <>

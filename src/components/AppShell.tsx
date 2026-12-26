@@ -213,7 +213,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         {session && !session.emailVerified && (
           <div className="bg-[var(--color-card)] border-b border-[var(--color-line)] px-4 sm:px-8 py-2 text-xs text-[var(--color-ink)] flex items-center justify-between gap-3">
             <p className="truncate">
-              Verification email sent to <strong>{session.email}</strong>. You can keep reading while you wait.
+              Verification email sent to <strong>{session.email}</strong>. You can keep using ReadMood while you wait.
             </p>
             <button
               type="button"
