@@ -34,7 +34,8 @@ import { BeforeMoodField, useBeforeMood } from '../components/MoodPicker';
 import type { SessionMoodInput } from '../api';
 import { NumberField } from '../components/NumberField';
 import { pageReached } from '../utils/readingLog';
-import { clampInt, countedBookMinutes, MAX_BOOK_PAGES, MAX_SESSION_MINUTES, NOTES_MAX } from '../../shared/limits.ts';
+import { clampInt, countedBookMinutes, MAX_BOOK_PAGES, MAX_SESSION_MINUTES, minutesLeftOn, minutesLimitMessage, NOTES_MAX } from '../../shared/limits.ts';
+import { utcDay } from '../../shared/format.ts';
 import {
   Clock,
   BookOpen,
@@ -251,6 +252,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     setCatalog((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
   };
 
+  const minutesLeftToday = Math.min(MAX_SESSION_MINUTES, minutesLeftOn(utcDay(), sessions));
   const isLoggingFinished = loggingItem?.shelfItem.shelf === 'finished';
   const pagesBefore = loggingItem ? pageReached(loggingItem.shelfItem) : 0;
   const loggingPages = clampInt(loggingItem?.book.pages, 1, MAX_BOOK_PAGES, 300);
@@ -408,6 +410,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                         <p className="text-xs text-[var(--color-muted)]">
                           by {book.authors.join(', ')}
                         </p>
+                        {item.shelf === 'finished' && item.finishedHow === 'read_earlier' && (
+                          <span className="inline-flex items-center gap-1 mt-1.5 mr-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--color-line)]/50 text-[var(--color-muted)]">
+                            <History className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
+                            Read earlier
+                          </span>
+                        )}
+                        {item.shelf === 'finished' && !item.finishedHow && (
+                          <button
+                            type="button"
+                            onClick={() => updateShelf(book.id, { finishedHow: 'read_earlier' })}
+                            className="block mt-1.5 text-[11px] text-[var(--color-muted)] underline hover:text-[var(--color-ink)] cursor-pointer"
+                          >
+                            Read this before ReadMood? Mark as read earlier
+                          </button>
+                        )}
                         {item.giftedBy && (
                           <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#B8472C]/10 text-[#B8472C]">
                             <Gift className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
@@ -596,15 +613,15 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               {/* Minutes Logged */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-                  Minutes in this session (up to {MAX_SESSION_MINUTES})
+                  Minutes in this session (up to {minutesLeftToday})
                 </label>
                 <NumberField
                   aria-label="Minutes in this session"
-                  max={MAX_SESSION_MINUTES}
+                  max={minutesLeftToday}
                   step={5}
                   value={inputMinutes}
                   onChange={setInputMinutes}
-                  limitMessage={`One session can be up to ${MAX_SESSION_MINUTES} minutes (12 hours).`}
+                  limitMessage={minutesLimitMessage(minutesLeftToday)}
                   className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
                 />
               </div>
@@ -693,6 +710,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
         onClose={() => setIsManualModalOpen(false)}
         shelves={shelves}
         catalog={catalog}
+        sessions={sessions}
         preselectedBookId={manualBookId}
         preselectedDate={manualDate}
         onSaveSession={handleSaveManualSession}

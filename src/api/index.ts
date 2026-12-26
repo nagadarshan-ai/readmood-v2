@@ -72,6 +72,7 @@ import { snapshotBookAttrs } from '../../shared/moodMemory/attributes.ts';
 import { postJson, readJson } from './http';
 import { utcDay } from '../../shared/format.ts';
 import { errorSummary } from '../../shared/redact.ts';
+import { checkFinish } from '../utils/readingLog';
 import {
   addBookMinutes,
   AUTHOR_MAX,
@@ -89,6 +90,7 @@ import {
   MAX_CUSTOM_BOOK_PAGES,
   MAX_DAILY_PAGES,
   MAX_SESSION_MINUTES,
+  minutesLeftOn,
   PROFILE_NAME_MAX,
   sessionDate,
 } from '../../shared/limits.ts';
@@ -554,23 +556,53 @@ export function sanitizeForFirestore<T extends Record<string, any>>(obj: T): T {
   return result;
 }
 
+/** Fired when a book was marked finished sooner than it could have been read (FinishPrompt asks about it). */
+export const FINISH_CHECK_EVENT = 'readmood:finish-check';
+
+function askWhenRead(item: ShelfItem) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(FINISH_CHECK_EVENT, { detail: { bookId: item.bookId, title: item.book?.title } }));
+  }
+}
+
+/** The start of a book, for one that has none yet. */
+function startNow(item?: ShelfItem): Partial<ShelfItem> {
+  return item?.startedTime || item?.startedAt ? {} : { startedAt: utcDay(), startedTime: nowIso() };
+}
+
 /**
  * What changing shelf does to the page count. Moving a book to Finished counts its
  * remaining pages; moving it back restores the page the reader was on.
  */
 function shelfMove(item: ShelfItem, shelf: ShelfType): Partial<ShelfItem> {
   if (shelf === 'finished' && item.shelf !== 'finished') {
-    return { pagesRead: item.totalPages, pagesBeforeFinished: item.pagesRead || 0, completedAt: utcDay() };
+    return {
+      pagesRead: item.totalPages,
+      pagesBeforeFinished: item.pagesRead || 0,
+      finishedHow: 'read_here',
+      completedAt: utcDay(),
+    };
   }
   if (shelf !== 'finished' && item.shelf === 'finished') {
-    return { pagesRead: item.pagesBeforeFinished ?? item.pagesRead, pagesBeforeFinished: null, completedAt: '' };
+    return {
+      pagesRead: item.pagesBeforeFinished ?? item.pagesRead,
+      pagesBeforeFinished: null,
+      finishedHow: null,
+      completedAt: '',
+      ...(shelf === 'currently_reading' ? startNow(item) : {}),
+    };
   }
-  return {};
+  return shelf === 'currently_reading' ? startNow(item) : {};
 }
 
+/**
+ * Puts a book on a shelf. Asked for Finished without the reading time to match, the book
+ * stays where it is (a new one goes to Currently Reading) and the reader is asked when
+ * they read it.
+ */
 export async function addToShelf(
   bookOrId: string | Book,
-  shelf: ShelfType = 'want_to_read',
+  requestedShelf: ShelfType = 'want_to_read',
   customTotalPages?: number,
   optionalBook?: Book
 ): Promise<ShelfItem> {
@@ -589,6 +621,12 @@ export async function addToShelf(
   const localItems = getLocalShelves();
   const existingIdx = localItems.findIndex((i) => i.bookId === bookId);
 
+  const existing = localItems[existingIdx];
+  const tooQuick =
+    requestedShelf === 'finished' &&
+    existing?.shelf !== 'finished' &&
+    !(existing && checkFinish({ ...existing, totalPages }, getLocalSessions()).ok);
+  const shelf: ShelfType = tooQuick ? existing?.shelf ?? 'currently_reading' : requestedShelf;
   let updatedItem: ShelfItem;
 
   if (existingIdx >= 0) {
@@ -607,11 +645,12 @@ export async function addToShelf(
       id: `shelf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       bookId,
       shelf,
-      pagesRead: shelf === 'finished' ? totalPages : 0,
+      pagesRead: 0,
       totalPages,
       minutesRead: 0,
       book: matchedBook,
-      startedAt: shelf === 'currently_reading' ? utcDay() : '',
+      startedAt: '',
+      ...(shelf === 'currently_reading' ? startNow() : {}),
       lastUpdated: 'Just now',
       updatedAt: nowIso(),
     };
@@ -622,6 +661,7 @@ export async function addToShelf(
   if (existingIdx < 0) track('add_to_shelf', { shelf: SHELF_EVENT_VALUES.includes(shelf) ? shelf : 'other' });
 
   save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', bookId), sanitizeForFirestore(updatedItem)));
+  if (tooQuick) askWhenRead(updatedItem);
 
   return updatedItem;
 }
@@ -633,9 +673,21 @@ export async function removeFromShelf(bookId: string): Promise<void> {
   save('shelf', (uid) => deleteDoc(doc(db, 'users', uid, 'shelf', bookId)));
 }
 
+/** Like addToShelf, a move to Finished has to pass the time check unless the book was read earlier. */
 export async function updateShelf(bookId: string, updates: Partial<ShelfItem>): Promise<ShelfItem> {
   const localItems = getLocalShelves();
   const existingIdx = localItems.findIndex((i) => i.bookId === bookId);
+  const existing = localItems[existingIdx];
+  if (
+    existing &&
+    updates.shelf === 'finished' &&
+    existing.shelf !== 'finished' &&
+    updates.finishedHow !== 'read_earlier' &&
+    !checkFinish(existing, getLocalSessions()).ok
+  ) {
+    askWhenRead(existing);
+    return existing;
+  }
 
   let updatedItem: ShelfItem;
   if (existingIdx >= 0) {
@@ -709,6 +761,17 @@ export async function logProgress(
   return (await logProgressSession(bookId, pagesRead, minutesRead, notes, mood, book)).item;
 }
 
+/** Whether this session gives the book enough reading time to count as finished. */
+function finishesWith(
+  item: ShelfItem | undefined,
+  session: Pick<ReadingSession, 'bookId' | 'date' | 'durationMinutes'>,
+  totalPages: number
+): boolean {
+  const before = item ?? { bookId: session.bookId, minutesRead: 0, startedTime: nowIso() };
+  const after = { ...before, ...startNow(item), totalPages, minutesRead: addBookMinutes(before.minutesRead, session.durationMinutes) };
+  return checkFinish(after, [session, ...getLocalSessions()]).ok;
+}
+
 /**
  * Like logProgress, but also returns the session it created (null when nothing changed).
  * `pagesRead` is the page reached, not the pages in this session. A finished book stays
@@ -724,15 +787,19 @@ export async function logProgressSession(
 ): Promise<{ item: ShelfItem; session: ReadingSession | null }> {
   const book = bookOverride || findLocalBook(bookId);
   const totalPages = clampInt(book?.pages || 300, 1, MAX_BOOK_PAGES, 300);
-  const minutes = clampInt(minutesRead, 0, MAX_SESSION_MINUTES);
+  const minutes = clampInt(minutesRead, 0, Math.min(MAX_SESSION_MINUTES, minutesLeftOn(utcDay(), getLocalSessions())));
   const now = utcDay();
 
   // 1. Immediately update local shelves so UI reflects in real time (0ms delay)
   const localItems = getLocalShelves();
   const existingIdx = localItems.findIndex((i) => i.bookId === bookId);
   const alreadyFinished = localItems[existingIdx]?.shelf === 'finished';
-  const newPages = alreadyFinished ? totalPages : clampInt(pagesRead, 0, totalPages);
   const previousPages = localItems[existingIdx]?.pagesRead || 0;
+  const pageGiven = clampInt(pagesRead, 0, totalPages);
+  // The last page, reached too quickly: save the time, leave the page, and ask.
+  const tooQuick =
+    !alreadyFinished && pageGiven >= totalPages && !finishesWith(localItems[existingIdx], { bookId, date: now, durationMinutes: minutes }, totalPages);
+  const newPages = alreadyFinished ? totalPages : tooQuick ? Math.min(previousPages, totalPages - 1) : pageGiven;
   const sessionDelta = alreadyFinished ? 0 : Math.max(0, newPages - previousPages);
   const savedNotes = notes === undefined ? undefined : clipNotes(notes, localItems[existingIdx]?.notes);
 
@@ -745,8 +812,9 @@ export async function logProgressSession(
       minutesRead: addBookMinutes(current.minutesRead, minutes),
       notes: savedNotes !== undefined ? savedNotes : current.notes,
       shelf: newPages >= totalPages ? 'finished' : (current.shelf === 'want_to_read' ? 'currently_reading' : current.shelf),
-      startedAt: current.startedAt || now,
+      ...startNow(current),
       pagesBeforeFinished: alreadyFinished ? current.pagesBeforeFinished : null,
+      finishedHow: alreadyFinished ? current.finishedHow : newPages >= totalPages ? 'read_here' : null,
       completedAt: alreadyFinished ? current.completedAt : newPages >= totalPages ? now : undefined,
       lastUpdated: 'Just now',
       updatedAt: nowIso(),
@@ -761,7 +829,7 @@ export async function logProgressSession(
       totalPages,
       minutesRead: minutes,
       notes: savedNotes,
-      startedAt: now,
+      ...startNow(),
       completedAt: newPages >= totalPages ? now : undefined,
       lastUpdated: 'Just now',
       updatedAt: nowIso(),
@@ -804,6 +872,8 @@ export async function logProgressSession(
     const session = createdSession;
     save('reading session', (uid) => setDoc(doc(db, 'users', uid, 'sessions', session.id), sanitizeForFirestore(session)));
   }
+
+  if (tooQuick) askWhenRead(updatedItem);
 
   return { item: updatedItem, session: createdSession };
 }
@@ -894,12 +964,13 @@ export interface RecordSessionInput {
 export async function recordReadingSession(input: RecordSessionInput): Promise<ReadingSession> {
   const sessionId = `sess-${Date.now()}`;
   const now = new Date().toISOString();
+  const date = sessionDate(input.date, utcDay());
   const session: ReadingSession = {
     id: sessionId,
     bookId: input.bookId,
-    pagesRead: clampInt(input.pagesRead, 1, MAX_BOOK_PAGES),
-    durationMinutes: clampInt(input.durationMinutes, 0, MAX_SESSION_MINUTES),
-    date: sessionDate(input.date, utcDay()),
+    pagesRead: clampInt(input.pagesRead, 0, MAX_BOOK_PAGES),
+    durationMinutes: clampInt(input.durationMinutes, 0, Math.min(MAX_SESSION_MINUTES, minutesLeftOn(date, getLocalSessions()))),
+    date,
     notes: clipNotes(input.notes ?? '') || undefined,
     createdAt: now,
     ...moodMemoryFields(input.bookId, input.mood, input.book),
@@ -909,15 +980,21 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
   const localItems = getLocalShelves();
   const existingIdx = localItems.findIndex((i) => i.bookId === input.bookId);
   let updatedShelfItem: ShelfItem | null = null;
+  let tooQuick = false;
 
   if (existingIdx >= 0) {
     const item = localItems[existingIdx];
     const total = item.totalPages || 300;
-    const newPages = item.shelf === 'finished' ? total : Math.min(total, (item.pagesRead || 0) + session.pagesRead);
+    const reached = item.shelf === 'finished' ? total : Math.min(total, (item.pagesRead || 0) + session.pagesRead);
+    // The last page, reached too quickly: save the time, leave the page, and ask.
+    tooQuick = item.shelf !== 'finished' && reached >= total && !finishesWith(item, session, total);
+    if (tooQuick) session.pagesRead = 0;
+    const newPages = tooQuick ? Math.min(item.pagesRead || 0, total - 1) : reached;
     updatedShelfItem = {
       ...item,
       pagesRead: newPages,
       minutesRead: addBookMinutes(item.minutesRead, session.durationMinutes),
+      ...startNow(item),
       lastUpdated: 'Just now',
       updatedAt: nowIso(),
     };
@@ -925,9 +1002,9 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
       updatedShelfItem.shelf = 'finished';
       updatedShelfItem.completedAt = session.date;
       updatedShelfItem.pagesBeforeFinished = null;
+      updatedShelfItem.finishedHow = 'read_here';
     } else if (item.shelf === 'want_to_read') {
       updatedShelfItem.shelf = 'currently_reading';
-      updatedShelfItem.startedAt = item.startedAt || session.date;
     }
     localItems[existingIdx] = updatedShelfItem;
     saveLocalShelves(localItems);
@@ -950,6 +1027,7 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
     const item = updatedShelfItem;
     save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', input.bookId), sanitizeForFirestore(item), { merge: true }));
   }
+  if (tooQuick && updatedShelfItem) askWhenRead(updatedShelfItem);
 
   return session;
 }

@@ -8,6 +8,7 @@ import {
   countedMinutes,
   countedPages,
   MAX_BOOK_MINUTES,
+  minutesLeftOn,
   NOTES_MAX,
   sessionDate,
 } from './limits.ts';
@@ -49,6 +50,15 @@ describe('values being saved', () => {
     expect(addBookMinutes(undefined, 20)).toBe(20);
     expect(addBookMinutes(MAX_BOOK_MINUTES - 5, 20)).toBe(MAX_BOOK_MINUTES);
     expect(addBookMinutes(ABSURD, 20)).toBe(ABSURD);
+  });
+});
+
+describe('a day', () => {
+  it('has room for 24 hours, and impossible sessions take none of it', () => {
+    const on = (date: string, durationMinutes: number) => ({ date, durationMinutes });
+    expect(minutesLeftOn('2026-12-26', [on('2026-12-26', 720), on('2026-12-26', 700), on('2026-12-25', 60)])).toBe(20);
+    expect(minutesLeftOn('2026-12-26', [on('2026-12-26', 1000), on('2026-12-26', 1000)])).toBe(0);
+    expect(minutesLeftOn('2026-12-26', [on('2026-12-26', ABSURD)])).toBe(1440);
   });
 });
 

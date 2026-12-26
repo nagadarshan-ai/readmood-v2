@@ -18,6 +18,10 @@ export const MAX_BOOK_MINUTES = 100_000;
 export const MAX_COUNTED_SESSION_MINUTES = 1440;
 export const MIN_SESSION_DATE = '2000-01-01';
 
+/** Generous even for a fast reader. A book finished faster than this needs an explanation. */
+export const FASTEST_PAGES_PER_MINUTE = 2;
+export const MINUTES_IN_A_DAY = 1440;
+
 // ---- Goals
 export const MAX_ANNUAL_BOOKS = 365;
 export const MAX_DAILY_PAGES = 500;
@@ -82,6 +86,18 @@ export function countedMinutes(session: { durationMinutes?: number }): number {
 /** Pages of a saved session that count: 0 when the stored number can't be right. */
 export function countedPages(session: { pagesRead?: number }): number {
   return within(session.pagesRead, MAX_BOOK_PAGES) ? session.pagesRead : 0;
+}
+
+/** Minutes that can still be logged on a day: 24 hours, less what is already there. */
+export function minutesLeftOn(date: string, sessions: { date: string; durationMinutes?: number }[]): number {
+  const logged = sessions.filter((s) => s.date === date).reduce((sum, s) => sum + countedMinutes(s), 0);
+  return Math.max(0, MINUTES_IN_A_DAY - logged);
+}
+
+/** What a minutes box says at its limit: the length of a session, or a day that is nearly full. */
+export function minutesLimitMessage(limit: number): string {
+  if (limit >= MAX_SESSION_MINUTES) return `One session can be up to ${MAX_SESSION_MINUTES} minutes (12 hours).`;
+  return `A day has 24 hours, and you have already logged most of this one. You can add up to ${limit} more minutes.`;
 }
 
 /**

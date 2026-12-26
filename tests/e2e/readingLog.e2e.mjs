@@ -5,7 +5,8 @@
  *
  * 1. Number boxes can't go past their limit, drop leading zeros, and can be emptied.
  * 2. Text boxes stop at their limit.
- * 3. Moving a book to Finished counts its pages; moving it back restores the page.
+ * 3. Finishing a book too quickly asks when it was read, from the shelf menu, the last
+ *    page and the Add book form. Each answer does what it says.
  * 4. A session on a finished book is "Read again" and keeps it finished; a session
  *    without new pages on an unfinished book shows only the minutes.
  * 5. An absurd number saved before the limits is left out of totals and never changed.
@@ -69,7 +70,7 @@ try {
   // As left by the app before this change: moved to Finished with 0 pages, and a huge session.
   await shelfDoc(gita.id).set(item(gita, { shelf: 'finished', minutesRead: ABSURD }));
   await store.doc(`users/${uid}/sessions/sess-bad`).set({ id: 'sess-bad', bookId: gita.id, pagesRead: 0, durationMinutes: ABSURD, date: '2026-12-02', createdAt: '2026-12-02T10:00:00Z' });
-  await shelfDoc(lamp.id).set(item(lamp, { pagesRead: 40 }));
+  await shelfDoc(lamp.id).set(item(lamp, { pagesRead: 40, startedAt: '2026-12-01' }));
 
   // CHROMIUM_PATH: use an installed Chromium instead of the one Playwright downloads.
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -127,17 +128,37 @@ try {
   await save();
   same((await sessionsOf(lamp.id)).map((s) => [s.pagesRead, s.durationMinutes]), [[0, 25]], 'saved session [pages, minutes]');
 
-  console.log('Moving to Finished and back');
-  await page.getByLabel('Change shelf').first().selectOption('finished');
-  await flush();
-  same((({ shelf, pagesRead }) => [shelf, pagesRead])(await stored(lamp.id)), ['finished', 100], 'moved to Finished');
-  await tab(/^Finished/);
+  console.log('Finishing too quickly from the shelf menu (25 of 50 minutes logged)');
+  const ask = page.getByRole('dialog').filter({ hasText: 'When did you read this book?' });
+  const timeStep = page.getByRole('dialog').filter({ hasText: 'Add your reading time' });
   const card = (title) => page.locator('div.rounded-\\[12px\\]').filter({ has: page.getByRole('heading', { name: title }) }).last();
+  const state = async (id) => (({ shelf, pagesRead, finishedHow }) => [shelf, pagesRead, finishedHow ?? null])(await stored(id));
+  await page.getByLabel('Change shelf').first().selectOption('finished');
+  await ask.waitFor();
+  await page.screenshot({ path: `${SHOTS}/5-when-did-you-read.png` });
+  same(await state(lamp.id), ['currently_reading', 40, null], 'while asking');
+  await ask.getByRole('button', { name: 'by mistake' }).click();
+  await ask.waitFor({ state: 'detached' });
+  await flush();
+  same(await state(lamp.id), ['currently_reading', 40, null], '"by mistake"');
+  await page.getByLabel('Change shelf').first().selectOption('finished');
+  await ask.getByRole('button', { name: 'I read it before' }).click();
+  await ask.waitFor({ state: 'detached' });
+  await flush();
+  same(await state(lamp.id), ['finished', 100, 'read_earlier'], '"I read it before"');
+  await tab(/^Finished/);
+  await card('Small Lamp').getByText('Read earlier', { exact: true }).waitFor();
   await card('Long Song').getByText('409 of 409 pages (100%)').waitFor();
   console.log('  ✓ a book finished earlier with 0 pages shows 409 of 409');
+  await page.getByRole('button', { name: 'Insights' }).first().click();
+  await page.getByText('Read earlier: 1').waitFor();
+  same(/Read with ReadMood\s+1\s*\/ 12 goal/i.test(await page.locator('body').innerText()), true, 'only the other finished book counts towards the goal');
+  await page.screenshot({ path: `${SHOTS}/6-two-numbers.png` });
+  await page.getByRole('button', { name: 'Library' }).first().click();
+  await tab(/^Finished/);
   await card('Small Lamp').getByLabel('Change shelf').selectOption('currently_reading');
   await flush();
-  same((({ shelf, pagesRead }) => [shelf, pagesRead])(await stored(lamp.id)), ['currently_reading', 40], 'moved back');
+  same(await state(lamp.id), ['currently_reading', 40, null], 'moved back');
 
   console.log('Reading a finished book again');
   await card('Long Song').getByRole('button', { name: 'Update progress' }).click();
@@ -154,8 +175,21 @@ try {
   await open();
   await dialog.getByRole('button', { name: 'Mark as finished' }).click();
   await dialog.getByText('60 new pages in this session.').waitFor();
-  await save();
-  same((await sessionsOf(lamp.id)).at(-1).pagesRead, 60, 'remaining pages counted');
+  await minutes.fill('10');
+  await dialog.getByRole('button', { name: 'Save progress' }).click();
+  await ask.getByRole('button', { name: 'just now' }).click();
+  await flush();
+  same(await state(lamp.id), ['currently_reading', 40, null], 'last page after 35 of 50 minutes');
+  await timeStep.getByText('You have logged 35 min').waitFor();
+  await page.screenshot({ path: `${SHOTS}/7-add-time.png` });
+  await timeStep.getByLabel('Minutes').fill('15');
+  await timeStep.getByRole('button', { name: 'Add time' }).click();
+  await page.getByText('It now counts towards your goal and stats.').waitFor();
+  await page.getByRole('button', { name: 'Done' }).last().click();
+  await page.getByRole('button', { name: 'Skip' }).last().click();
+  await flush();
+  same(await state(lamp.id), ['finished', 100, 'read_here'], 'after 50 minutes');
+  same((await sessionsOf(lamp.id)).map((s) => [s.pagesRead, s.durationMinutes]), [[0, 25], [0, 10], [60, 15]], 'its sessions [pages, minutes]');
 
   console.log('History and totals');
   await tab(/History/);
@@ -163,7 +197,7 @@ try {
   const history = await page.locator('main').innerText().catch(() => page.locator('body').innerText());
   same(/\+0 pages/.test(history), false, '"+0 pages" shown');
   same(/e\+|\d{10}/.test(history), false, 'absurd numbers shown');
-  same(/1\.4\s*hrs/.test(history), true, '25 + 30 + 30 good minutes add up to 1.4 hrs');
+  same(/1\.3\s*hrs/.test(history), true, '25 + 30 + 10 + 15 good minutes add up to 1.3 hrs');
   same(/Time not counted/.test(history), true, 'the bad session says its time is not counted');
   await page.screenshot({ path: `${SHOTS}/3-history.png`, fullPage: true });
   await page.getByRole('button', { name: 'Insights' }).first().click();
@@ -200,6 +234,35 @@ try {
   same(await page.getByLabel('Total pages').inputValue(), '5000', 'custom book pages stop at');
   await page.getByPlaceholder('e.g. The God of Small Things').pressSequentially('x'.repeat(210), { delay: 0 });
   same((await page.getByPlaceholder('e.g. The God of Small Things').inputValue()).length, 200, 'custom book title stops at');
+
+  console.log('A 500-page book added straight to Finished');
+  await page.getByLabel('Total pages').fill('500');
+  await page.getByPlaceholder('e.g. The God of Small Things').fill('Five Hundred');
+  await page.getByPlaceholder('e.g. Arundhati Roy').fill('Someone');
+  const addDialog = page.getByRole('dialog').filter({ hasText: 'Add Books to Library' });
+  await addDialog.locator('select').last().selectOption('finished');
+  await addDialog.locator('button[type="submit"]').click();
+  await ask.getByRole('button', { name: 'just now' }).click();
+  await timeStep.getByText('4 hr 10 min').waitFor();
+  await timeStep.getByLabel('Minutes').fill('300');
+  await timeStep.getByRole('button', { name: 'Add time' }).click();
+  await timeStep.getByText('more time than has passed since you started').waitFor();
+  await flush();
+  const added = (await store.collection(`users/${uid}/shelf`).get()).docs.map((d) => d.data()).find((d) => d.totalPages === 500);
+  same([added.shelf, added.pagesRead], ['currently_reading', 0], '300 minutes typed seconds after adding it');
+  await page.screenshot({ path: `${SHOTS}/8-too-soon.png` });
+
+  console.log('24 hours in a day');
+  const day = await page.evaluate(async (id) => {
+    const { recordReadingSession } = await import('/src/api/index.ts');
+    const out = [];
+    for (const m of [720, 700, 60, 60]) {
+      out.push((await recordReadingSession({ bookId: id, date: '2026-12-10', pagesRead: 1, durationMinutes: m })).durationMinutes);
+      await new Promise((r) => setTimeout(r, 400)); // a person’s pace: the device copy is refreshed after each save
+    }
+    return out;
+  }, added.bookId);
+  same(day, [720, 700, 20, 0], '720, 700, 60 and 60 minutes on one day are saved as');
 
   same(errors, [], 'page errors');
   console.log('\nAll checks passed.');

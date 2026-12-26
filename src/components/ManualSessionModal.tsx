@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Book, ShelfItem } from '../api/types';
+import { Book, ReadingSession, ShelfItem } from '../api/types';
 import { BookCover } from './BookCover';
 import { Button } from './Button';
 import { X, Calendar, BookOpen, Clock, Check, FileText } from 'lucide-react';
@@ -8,13 +8,14 @@ import type { SessionMoodInput } from '../api';
 import { utcDay } from '../../shared/format.ts';
 import { NumberField } from './NumberField';
 import { pageReached } from '../utils/readingLog';
-import { MAX_BOOK_PAGES, MAX_SESSION_MINUTES, MIN_SESSION_DATE, NOTES_MAX } from '../../shared/limits.ts';
+import { MAX_BOOK_PAGES, MAX_SESSION_MINUTES, MIN_SESSION_DATE, minutesLeftOn, minutesLimitMessage, NOTES_MAX } from '../../shared/limits.ts';
 
 interface ManualSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
   shelves: ShelfItem[];
   catalog: Book[];
+  sessions: ReadingSession[];
   preselectedBookId?: string;
   preselectedDate?: string;
   onSaveSession: (data: {
@@ -33,6 +34,7 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
   onClose,
   shelves,
   catalog,
+  sessions,
   preselectedBookId,
   preselectedDate,
   onSaveSession,
@@ -72,6 +74,8 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
   const currentShelfItem = shelves.find((s) => s.bookId === selectedBookId);
   const currentBook = catalog.find((b) => b.id === selectedBookId);
 
+  const minutesLeft = Math.min(MAX_SESSION_MINUTES, minutesLeftOn(sessionDate, sessions));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBookId) {
@@ -80,6 +84,11 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
     }
     if (pagesRead <= 0) {
       setErrorMessage('Pages read must be at least 1.');
+      return;
+    }
+
+    if (minutesLeft === 0) {
+      setErrorMessage('You have already logged 24 hours of reading on this day.');
       return;
     }
 
@@ -236,11 +245,11 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                   <NumberField
                     aria-label="Duration in minutes"
                     min={1}
-                    max={MAX_SESSION_MINUTES}
+                    max={Math.max(1, minutesLeft)}
                     step={5}
                     value={durationMinutes}
                     onChange={setDurationMinutes}
-                    limitMessage={`One session can be up to ${MAX_SESSION_MINUTES} minutes (12 hours).`}
+                    limitMessage={minutesLimitMessage(minutesLeft)}
                     className="w-full px-3 py-2 text-sm rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--color-ink)] font-mono"
                     required
                   />
@@ -249,6 +258,7 @@ export const ManualSessionModal: React.FC<ManualSessionModalProps> = ({
                       <button
                         key={mins}
                         type="button"
+                        disabled={mins > minutesLeft}
                         onClick={() => setDurationMinutes(mins)}
                         className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] border cursor-pointer ${
                           durationMinutes === mins

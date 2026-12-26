@@ -98,6 +98,14 @@ export interface ShelfItem {
   completedAt?: string;
   /** Page reached before the book was moved to Finished by hand, so moving it back restores it. */
   pagesBeforeFinished?: number | null;
+  /** When the reader started, to the minute (`startedAt` is only a day). */
+  startedTime?: string;
+  /**
+   * How a finished book was read. `read_earlier`: before ReadMood, so it is left out of
+   * the goal and the page total. Missing on books finished before this was asked; they
+   * still count.
+   */
+  finishedHow?: 'read_here' | 'read_earlier' | null;
   lastUpdated: string;
   /** ISO time of the last change; the newer copy wins when device data is merged. */
   updatedAt?: string;
