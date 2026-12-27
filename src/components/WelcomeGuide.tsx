@@ -39,6 +39,10 @@ const QUESTIONS = [
     a: 'Yes. Searching is free, and so is an account. You only pay if you buy a book from a shop.',
   },
   {
+    q: 'Can I speak instead of typing?',
+    a: 'Yes. Press Speak and say how you feel in Hindi, Kannada or English. Your words appear in the box, so you can check them before you press Discover.',
+  },
+  {
     q: 'Which languages can I read in?',
     a: 'English and 22 Indian languages, including Hindi, Kannada, Tamil and Bengali. Choose one under Language. Some languages have shorter lists, because book catalogues list fewer books in them.',
   },
