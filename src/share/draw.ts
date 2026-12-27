@@ -1,5 +1,5 @@
 /** Draws the card for a finished book, in the browser. */
-import { cardColors, coverPath, hexColor, mainColor, opening, SIGNATURE, type CardColors, type Rgb, type SharedBook } from '../../shared/shareBook.ts';
+import { cardColors, coverPath, hexColor, mainColor, opening, SIGNATURE, type CardColors, type CardDesign, type Rgb, type SharedBook } from '../../shared/shareBook.ts';
 
 const PAPER = '#F6F1E7';
 const SERIF = 'Fraunces, Georgia, serif';
@@ -26,6 +26,8 @@ interface TextStyle {
   color: string;
   lineHeight?: number;
   lines?: number;
+  /** The text gets smaller, down to `minSize`, until it is no taller than this. */
+  height?: number;
   center?: boolean;
 }
 
@@ -77,7 +79,8 @@ function write(ctx: Ctx, text: string, x: number, y: number, width: number, styl
   for (;;) {
     ctx.font = font(style, size);
     fit = wrap(ctx, text, width);
-    if ((fit.lines.length <= max && !fit.broken) || size <= (style.minSize ?? style.size)) break;
+    const tall = fit.lines.length * size * (style.lineHeight ?? 1.1) > (style.height ?? Infinity);
+    if ((fit.lines.length <= max && !fit.broken && !tall) || size <= (style.minSize ?? style.size)) break;
     size -= 2;
   }
   let { lines } = fit;
@@ -173,8 +176,8 @@ function drawBook(ctx: Ctx, book: SharedBook, image: ImageBitmap | null, x: numb
   ctx.restore();
 }
 
-/** "Tracked on ReadMood", with the logo, in the middle. */
-function drawFooter(ctx: Ctx, baseline: number, { ink, accent }: CardColors) {
+/** "Tracked on ReadMood", with the logo: in the middle, or from `left`, or up to `right`. */
+function drawFooter(ctx: Ctx, baseline: number, { ink, accent }: Pick<CardColors, 'ink' | 'accent'>, side: { left?: number; right?: number } = {}) {
   const parts = [
     { text: SIGNATURE.replace(/ReadMood$/, ''), font: font({ size: 31, weight: 500, color: ink }), color: ink },
     { text: 'Read', font: font({ size: 42, weight: 700, family: SERIF, color: ink }), color: ink },
@@ -185,7 +188,8 @@ function drawFooter(ctx: Ctx, baseline: number, { ink, accent }: CardColors) {
     return ctx.measureText(p.text).width;
   });
   const bookmark = 38;
-  let x = (CARD.width - widths.reduce((a, b) => a + b, bookmark + 4)) / 2;
+  const total = widths.reduce((a, b) => a + b, bookmark + 4);
+  let x = side.left ?? (side.right !== undefined ? side.right - total : (CARD.width - total) / 2);
   ctx.textBaseline = 'alphabetic';
   parts.forEach((p, i) => {
     if (i === 1) {
@@ -204,7 +208,7 @@ function drawFooter(ctx: Ctx, baseline: number, { ink, accent }: CardColors) {
   });
 }
 
-function colorsFor(book: SharedBook, image: ImageBitmap | null): CardColors {
+export function colorsFor(book: SharedBook, image: ImageBitmap | null): CardColors {
   // A paler shade of the plain cover, so the book stands out from the card.
   if (!image) return cardColors(hexColor(book.coverBgColor).map((c) => Math.round(c + (255 - c) * 0.7)) as Rgb);
   const small = Object.assign(document.createElement('canvas'), { width: 32, height: 48 });
@@ -231,29 +235,111 @@ export async function loadCover(book: SharedBook): Promise<ImageBitmap | null> {
 }
 
 /** The page's own fonts, which a canvas doesn't wait for. */
-async function loadFonts(): Promise<void> {
+export async function loadFonts(): Promise<void> {
   const wanted = [`600 48px ${SERIF}`, `700 48px ${SERIF}`, `italic 400 48px ${SERIF}`, `400 36px ${SANS}`, `500 36px ${SANS}`, `600 36px ${SANS}`];
   const loading = Promise.all(wanted.map((f) => document.fonts.load(f))).catch(() => {});
   await Promise.race([loading, new Promise((r) => setTimeout(r, 4000))]);
 }
 
-/** PNG, because browsers copy no other kind of picture. */
-export async function drawCard(book: SharedBook, earlier: boolean): Promise<Blob> {
-  const [cover] = await Promise.all([loadCover(book), loadFonts()]);
-  const canvas = Object.assign(document.createElement('canvas'), CARD);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('This browser can’t draw the picture.');
-  const colors = colorsFor(book, cover);
-  ctx.fillStyle = css(colors.ground);
-  ctx.fillRect(0, 0, CARD.width, CARD.height);
+export interface CardContent {
+  design: CardDesign;
+  book: SharedBook;
+  earlier: boolean;
+  name: string;
+  thoughts: string;
+  /** When it was finished; the library stamp has it. */
+  date: string;
+  cover: ImageBitmap | null;
+  colors: CardColors;
+}
+
+type Draw = (ctx: Ctx, content: CardContent) => void;
+
+/** Draws `paint` turned by a few degrees around its own middle. */
+function tilted(ctx: Ctx, x: number, y: number, width: number, height: number, degrees: number, paint: () => void) {
+  ctx.save();
+  ctx.translate(x + width / 2, y + height / 2);
+  ctx.rotate((degrees * Math.PI) / 180);
+  ctx.translate(-width / 2, -height / 2);
+  paint();
+  ctx.restore();
+}
+
+const bigCover: Draw = (ctx, { book, earlier, name, cover, colors }) => {
   ctx.fillStyle = css(colors.band);
   ctx.fillRect(0, 880, CARD.width, CARD.height - 880);
   const size = coverSize(cover);
   drawBook(ctx, book, cover, (CARD.width - size.width) / 2, 946 - size.height, size.width, size.height);
-  const words = { size: 68, weight: 600, family: SERIF, color: colors.ink, center: true, lineHeight: 1.12 };
-  const y = write(ctx, opening(earlier), 80, 1006, CARD.width - 160, words);
-  write(ctx, book.title, 80, y, CARD.width - 160, { ...words, minSize: 44, lines: 2 });
+  const words = { size: 68, minSize: 44, weight: 600, family: SERIF, color: colors.ink, center: true, lineHeight: 1.12 };
+  const y = write(ctx, opening(earlier, name), 80, 1006, CARD.width - 160, words);
+  write(ctx, book.title, 80, y, CARD.width - 160, { ...words, lines: 2 });
   drawFooter(ctx, 1300, colors);
-  cover?.close();
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), 'image/png'));
+};
+
+const yourWords: Draw = (ctx, { book, earlier, name, thoughts, cover, colors }) => {
+  const size = coverSize(cover);
+  const scale = Math.min(690 / size.height, 480 / size.width);
+  const [w, h] = [size.width * scale, size.height * scale];
+  tilted(ctx, 1000 - w, 90 + (690 - h) / 2, w, h, 4, () => drawBook(ctx, book, cover, 0, 0, w, h));
+  const text = { color: colors.ink, lineHeight: 1.1 };
+  const width = 900 - w;
+  let y = write(ctx, opening(earlier), 72, 230, width, { ...text, size: 38, weight: 600, lineHeight: 1.4 });
+  y = write(ctx, book.title, 72, y, width, { ...text, size: 62, minSize: 36, weight: 700, family: SERIF, lines: 5 });
+  write(ctx, book.authors.join(', '), 72, y + 16, width, { ...text, size: 32, lines: 3, lineHeight: 1.3 });
+  const quote = thoughts.trim() ? `“${thoughts.trim().replace(/\s+/g, ' ')}”` : 'Loved a book lately? Tell me what to read next.';
+  write(ctx, quote, 72, 862, CARD.width - 144, { ...text, size: 70, minSize: 38, weight: 500, italic: true, family: SERIF, lines: 8, height: 370, lineHeight: 1.16 });
+  if (name.trim()) write(ctx, name.trim(), 72, 1266, 420, { ...text, size: 34, weight: 600 });
+  drawFooter(ctx, 1300, colors, { right: 1008 });
+};
+
+const POCKET = { paper: '#E3C48F', fold: '#C7A469', line: '#A98852', ink: '#2B2418', accent: '#8E2412', stamp: '#B3261E' };
+
+const libraryPocket: Draw = (ctx, { book, earlier, name, date, cover }) => {
+  const size = coverSize(cover);
+  const scale = Math.min(790 / size.height, 540 / size.width);
+  const [w, h] = [size.width * scale, size.height * scale];
+  tilted(ctx, (CARD.width - w) / 2, 860 - h, w, h, -2.5, () => drawBook(ctx, book, cover, 0, 0, w, h));
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.35)';
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetY = -12;
+  ctx.fillStyle = POCKET.paper;
+  ctx.fill(new Path2D('M90 760H330Q350 760 362 782Q400 842 540 842Q680 842 718 782Q730 760 750 760H990L1010 1290H70Z'));
+  ctx.restore();
+  ctx.strokeStyle = POCKET.fold;
+  ctx.lineWidth = 3;
+  ctx.stroke(new Path2D('M90 760L110 1290M990 760L970 1290'));
+  const text = { color: POCKET.ink, lineHeight: 1.12 };
+  let y = write(ctx, book.title, 150, 872, 780, { ...text, size: 58, minSize: 40, weight: 700, family: SERIF, lines: 2 });
+  y = write(ctx, book.authors.join(', '), 150, y + 8, 780, { ...text, size: 31, minSize: 24, lineHeight: 1.35 });
+  ctx.fillStyle = POCKET.line;
+  ctx.fillRect(150, y + 18, 780, 3);
+  if (name.trim()) write(ctx, `Read by ${name.trim()}`, 150, y + 36, 440, { ...text, size: 31, minSize: 24, weight: 600, lineHeight: 1.35 });
+  drawFooter(ctx, 1252, POCKET, { left: 150 });
+  // A book read long ago has no date worth stamping.
+  const stamp = { width: 290, height: earlier ? 88 : 126 };
+  tilted(ctx, 655, 1246 - stamp.height, stamp.width, stamp.height, -8, () => {
+    ctx.globalAlpha = 0.88;
+    ctx.strokeStyle = POCKET.stamp;
+    ctx.lineWidth = 7;
+    const edge = new Path2D();
+    edge.roundRect(0, 0, stamp.width, stamp.height, 14);
+    ctx.stroke(edge);
+    write(ctx, 'I READ IT', 20, 18, stamp.width - 40, { size: 52, weight: 700, color: POCKET.stamp, center: true, lineHeight: 1 });
+    if (!earlier) write(ctx, date, 20, 78, stamp.width - 40, { size: 29, weight: 700, color: POCKET.stamp, center: true, lineHeight: 1 });
+  });
+};
+
+const DRAW: Record<CardDesign, Draw> = { cover: bigCover, words: yourWords, pocket: libraryPocket };
+
+export function drawCard(canvas: HTMLCanvasElement, content: CardContent) {
+  Object.assign(canvas, CARD);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('This browser can’t draw the picture.');
+  ctx.fillStyle = css(content.colors.ground);
+  ctx.fillRect(0, 0, CARD.width, CARD.height);
+  DRAW[content.design](ctx, content);
 }
+
+export const toPng = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), 'image/png'));

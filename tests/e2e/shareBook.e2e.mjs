@@ -4,9 +4,10 @@
  *   npm run test:e2e:share
  *
  * 1. Finishing a book shows its card, and a finished book in Library has a Share button.
- * 2. A phone's share menu gets the picture itself. On a computer the picture is copied, and
- *    WhatsApp, LinkedIn and X open with the message; for Instagram it is downloaded.
- * 3. A book with no cover, or a long title in Kannada, still gets a good card.
+ * 2. The card changes as the reader types, and has three designs.
+ * 3. A phone's share menu gets the picture itself. On a computer it is downloaded, and the
+ *    site opens with the message.
+ * 4. A book with no cover, or a long title in Kannada, still gets a good card.
  *
  * Nothing is posted: the four sites are replaced by empty pages.
  * LIVE_COVERS=1 uses the real cover sites, and COVER=<file> a picture of your own.
@@ -107,26 +108,24 @@ try {
     return p;
   };
   const dialog = (name) => page.getByRole('dialog', { name });
-  const share = () => dialog('Share this book');
+  const share = () => dialog('Share your book');
   const tab = (name) => page.getByRole('tab', { name }).or(page.getByRole('button', { name })).first().click();
-  const platform = (name) => share().getByRole('group', { name: 'Choose where to post' }).getByRole('button', { name, exact: true });
+  const platform = (name) => share().getByRole('button', { name: `Post on ${name}` });
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[role=dialog]')].every((d) => d.scrollWidth <= d.clientWidth));
+  const card = () => page.getByRole('img', { name: /^Your card/ });
   /** Saves the card itself and checks its size. */
   const keep = async (name) => {
-    const image = page.getByRole('img', { name: /^Your card/ });
-    await image.waitFor();
-    const [size, data] = await image.evaluate(async (img) => {
-      await img.decode();
-      const bytes = new Uint8Array(await (await fetch(img.src)).arrayBuffer());
-      return [[img.naturalWidth, img.naturalHeight], btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))];
-    });
+    await card().waitFor();
+    await page.waitForSelector('canvas[data-ready]');
+    const [size, data] = await card().evaluate((c) => [[c.width, c.height], c.toDataURL('image/png').split(',')[1]]);
     writeFileSync(`${SHOTS}/card-${name}.png`, Buffer.from(data, 'base64'));
     same(size, [1080, 1350], `${name}: 1080 × 1350`);
+    return data;
   };
   const shareFromShelf = async (title) => {
     await tab(/Finished/);
-    const card = page.locator('div.rounded-\\[12px\\]').filter({ has: page.getByRole('heading', { name: title }) }).last();
-    await card.getByRole('button', { name: 'Share', exact: true }).click();
+    const row = page.locator('div.rounded-\\[12px\\]').filter({ has: page.getByRole('heading', { name: title }) }).last();
+    await row.getByRole('button', { name: 'Share', exact: true }).click();
     await share().waitFor();
   };
   const finish = async (answer) => {
@@ -143,7 +142,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/phone-finished.png` });
   same(await page.getByRole('dialog').count(), 1, 'only one dialog is open');
   await page.getByRole('button', { name: 'Share this book' }).click();
-  same((await share().getByRole('group', { name: 'Your message' }).innerText()).startsWith('I read Small Lamp!'), true, 'a book read before ReadMood isn’t "just" read');
+  same(await share().getByText('Your message: “I read Small Lamp!').count(), 1, 'a book read before ReadMood isn’t "just" read');
   await page.getByRole('button', { name: 'Close' }).click();
   await shareFromShelf(gita.title);
   await keep('cover');
@@ -153,7 +152,7 @@ try {
   same(await fits(), true, 'fits a 320 px phone');
   await page.screenshot({ path: `${SHOTS}/phone-320.png` });
   await page.setViewportSize({ width: 390, height: 844 });
-  await share().getByLabel('Add your own thoughts').fill('It feels like home.');
+  await share().getByLabel('Your thoughts').fill('It feels like home.');
   const names = ['WhatsApp', 'Instagram', 'LinkedIn', 'X'];
   const words = 'I just read Bhagavad-Gita As It Is!\n\nIt feels like home.\n\nTracked on ReadMood.';
   for (const [n, name] of names.entries()) {
@@ -162,7 +161,7 @@ try {
     await platform(name).and(page.locator(':enabled')).waitFor();
   }
   same(await page.evaluate(() => window.shared), names.map(() => ['image/png', 1080, 1350, words]), 'the share menu gets the picture and my words for all four');
-  await share().getByText('Your picture is on its way').scrollIntoViewIfNeeded();
+  await share().getByText('Your card is on its way').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/phone-posted.png` });
   await page.context().close();
 
@@ -181,36 +180,43 @@ try {
   await page.keyboard.press('Escape');
   await page.screenshot({ path: `${SHOTS}/computer-library.png` });
   await shareFromShelf(gita.title);
-  await share().getByRole('img').waitFor();
+  await page.waitForSelector('canvas[data-ready]');
   await page.screenshot({ path: `${SHOTS}/computer-share.png` });
 
-  const copied = () =>
-    page.evaluate(async () => {
-      const [entry] = await navigator.clipboard.read();
-      const image = await createImageBitmap(await entry.getType('image/png'));
-      return [image.width, image.height];
-    });
-  const plain = 'I just read Bhagavad-Gita As It Is!\n\nTracked on ReadMood.';
-  for (const [name, address] of [['X', 'https://x.com/intent/tweet'], ['LinkedIn', 'https://www.linkedin.com/feed/'], ['WhatsApp', 'https://wa.me/']]) {
-    const [popup] = await Promise.all([page.waitForEvent('popup'), platform(name).click()]);
-    await popup.getByRole('heading', { name: 'Press Ctrl + V in your post' }).waitFor();
-    if (name === 'X') {
-      await popup.locator('img').evaluate((img) => img.decode());
-      await popup.screenshot({ path: `${SHOTS}/paste-step.png` });
-    }
+  const before = await keep('big-cover');
+  await share().getByLabel('Your name').fill('Asha');
+  await share().getByLabel('Your thoughts').fill('I came for the story and stayed for the calm it gave me.');
+  await share().getByLabel('Book name').fill('Bhagavad-Gita');
+  await page.getByRole('img', { name: 'Your card: Asha just read Bhagavad-Gita' }).waitFor();
+  same((await keep('big-cover-name')) !== before, true, 'the card changes as I type');
+  for (const design of ['Your words', 'Library pocket']) {
+    await share().getByRole('button', { name: design }).click();
+    await keep(design.toLowerCase().replace(' ', '-'));
+    await page.screenshot({ path: `${SHOTS}/computer-${design.toLowerCase().replace(' ', '-')}.png` });
+  }
+  const pocket = await keep('library-pocket');
+  await share().getByRole('button', { name: 'Mustard' }).click();
+  same((await keep('library-pocket-mustard')) !== pocket, true, 'another colour changes the card');
+  await share().getByLabel('Your thoughts').fill('x'.repeat(10) + ' A long thought about the book, with many words in it.'.repeat(6));
+  await share().getByRole('button', { name: 'Your words' }).click();
+  await keep('your-words-long');
+  await share().getByLabel('Your thoughts').fill('');
+
+  const plain = 'I just read Bhagavad-Gita!\n\nTracked on ReadMood.';
+  for (const [name, address] of [['X', 'https://x.com/intent/tweet'], ['LinkedIn', 'https://www.linkedin.com/feed/'], ['WhatsApp', 'https://wa.me/'], ['Instagram', 'https://www.instagram.com/']]) {
+    const [file, popup] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('popup'), platform(name).click()]);
     await popup.waitForURL(/^https:/);
     const url = new URL(popup.url());
     await popup.close();
-    await share().getByText(`${name} is open`).waitFor();
-    same([url.origin + url.pathname, url.searchParams.get('text')], [address, plain], `${name} opens with the message`);
-    same(await copied(), [1080, 1350], `the picture is ready to paste into ${name}`);
+    await share().getByText(`Card downloaded and ${name} opened`).waitFor();
+    same([url.origin + url.pathname, url.searchParams.get('text')], [address, name === 'Instagram' ? null : plain], `${name} opens with the message`);
+    same(file.suggestedFilename(), 'readmood-bhagavad-gita.png', `${name}: the card is downloaded`);
   }
+  same(await page.getByText(/ctrl|⌘/i).count(), 0, 'nothing says to press Ctrl + V');
+  await share().getByText('Card downloaded and').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/computer-posted.png` });
-  const [download, instagram] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('popup'), platform('Instagram').click()]);
-  same(download.suggestedFilename(), 'my-book.png', 'Instagram: the picture is downloaded');
-  await instagram.close();
-  await share().getByText('Instagram is open').waitFor();
-  same(await page.evaluate(() => navigator.clipboard.readText()), plain, 'Instagram: the message is copied');
+  const [file] = await Promise.all([page.waitForEvent('download'), share().getByRole('button', { name: 'Download card' }).click()]);
+  same(file.suggestedFilename(), 'readmood-bhagavad-gita.png', 'Download card');
 
   same(errors, [], 'no page errors');
   console.log('\nSharing a book: all good');

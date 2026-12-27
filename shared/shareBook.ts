@@ -17,15 +17,28 @@ export interface SharedBook {
   coverTextColor?: string;
 }
 
+export const TITLE_MAX = 120;
+export const NAME_MAX = 30;
+
 /** `earlier`: read before the reader joined ReadMood, so not "just" now. */
-export const opening = (earlier: boolean) => (earlier ? 'I read' : 'I just read');
+export const opening = (earlier: boolean, name = '') => `${name.trim() || 'I'} ${earlier ? 'read' : 'just read'}`;
 
 export const SIGNATURE = 'Tracked on ReadMood';
 
 /** The whole post. It has no link: the card names ReadMood too. */
 export function shareMessage(title: string, earlier: boolean, thoughts = ''): string {
-  return [`${opening(earlier)} ${title}!`, thoughts.trim(), `${SIGNATURE}.`].filter(Boolean).join('\n\n');
+  return [`${opening(earlier)} ${title.trim()}!`, thoughts.trim(), `${SIGNATURE}.`].filter(Boolean).join('\n\n');
 }
+
+export const cardFileName = (title: string) =>
+  `readmood-${title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'book'}.png`;
+
+export const CARD_DESIGNS = [
+  { id: 'cover', label: 'Big cover' },
+  { id: 'words', label: 'Your words' },
+  { id: 'pocket', label: 'Library pocket' },
+] as const;
+export type CardDesign = (typeof CARD_DESIGNS)[number]['id'];
 
 export const PLATFORMS = ['WhatsApp', 'Instagram', 'LinkedIn', 'X'] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -43,6 +56,15 @@ export function postHref(platform: Exclude<Platform, 'Instagram'>, message: stri
 // The card takes its colour from the cover.
 
 export type Rgb = [r: number, g: number, b: number];
+
+/** Null takes the colour from the cover. */
+export const CARD_COLORS: { label: string; color: Rgb | null }[] = [
+  { label: 'From the cover', color: null },
+  { label: 'Forest', color: [47, 107, 79] },
+  { label: 'Cobalt', color: [59, 91, 219] },
+  { label: 'Mustard', color: [232, 180, 49] },
+  { label: 'Rose', color: [240, 170, 190] },
+];
 
 export interface CardColors {
   ground: Rgb;

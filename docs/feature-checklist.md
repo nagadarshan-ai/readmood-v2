@@ -173,8 +173,8 @@ Mark each row ✅ / ❌ and add the date and commit:
 | # | Check | Expected | Auto |
 |---|---|---|---|
 | 12.1 | Mark a book finished | "Finished!" with its card and a Share button; **Not now** closes it | `npm run test:e2e:share` (*emulator*) |
-| 12.2 | Library → Finished → Share | The share screen for that book | *emulator* |
+| 12.2 | Library → Finished → Share | The share page for that book: three designs, book name, your name, thoughts and colour, all shown on the card as you type | *emulator* |
 | 12.3 | A book with no cover, or a long title | A plain cover with the title; nothing cut off | *emulator* (look at the pictures) |
 | 12.4 | Read earlier | "I read …", not "I just read …" | `shared/shareBook.test.ts`, *emulator* |
-| 12.5 | WhatsApp, LinkedIn, X | Phone: the share menu gets the picture. Computer: the picture is copied, a page says to paste it, then the site opens with the message | *emulator* (addresses only) |
+| 12.5 | WhatsApp, LinkedIn, X | Phone: the share menu gets the picture. Computer: the card is downloaded, the site opens with the message, and a note says to drag the card in | *emulator* (addresses only) |
 | 12.6 | Instagram | Phone: share menu. Computer: the picture is downloaded and Instagram opens | *emulator* |

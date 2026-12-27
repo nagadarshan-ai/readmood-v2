@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cardColors, contrast, coverPath, hexColor, mainColor, postHref, shareMessage, type Rgb } from './shareBook.ts';
+import { cardColors,
+  cardFileName,
+  opening, contrast, coverPath, hexColor, mainColor, postHref, shareMessage, type Rgb } from './shareBook.ts';
 
 describe('shareMessage', () => {
   it('says what was read, then the reader’s own thoughts', () => {
@@ -53,4 +55,19 @@ describe('coverPath', () => {
     [{ isbn: 'SAVED-gb_abc' }, null],
     [{}, null],
   ])('%j → %s', (from, path) => expect(coverPath(from)).toBe(path));
+});
+
+describe('cardFileName', () => {
+  it('names the file after the book', () => {
+    expect(cardFileName('Bhagavad-Gita As It Is')).toBe('readmood-bhagavad-gita-as-it-is.png');
+    expect(cardFileName('ಮಲೆಗಳಲ್ಲಿ ಮದುಮಗಳು')).toBe('readmood-ಮಲೆಗಳಲ್ಲಿ-ಮದುಮಗಳು.png');
+    expect(cardFileName('???')).toBe('readmood-book.png');
+  });
+});
+
+describe('opening', () => {
+  it('uses the reader’s name when there is one', () => {
+    expect(opening(false, ' Asha ')).toBe('Asha just read');
+    expect(opening(true, '')).toBe('I read');
+  });
 });
