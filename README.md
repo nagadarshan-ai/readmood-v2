@@ -101,7 +101,7 @@ Before a search, Discover shows up to three rows (`shared/homeRows.ts`, `src/api
 | For when you feel … | 3 sessions with a mood before and after, once Mood Memory sees one kind of book help |
 | Something different | 3 finished books |
 
-Each row is an ordinary search, run one at a time and kept on the device for a day. A new reader sees a short hint instead.
+Each row is an ordinary search, run one at a time and kept on the device for a day. A new reader sees how ReadMood works and a short hint instead, and a visitor also sees what an account adds and common questions (`src/components/WelcomeGuide.tsx`).
 
 ### Step 7: Show the results
 

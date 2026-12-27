@@ -18,7 +18,7 @@ import { rememberDiscoverMood } from '../api/moodMemory';
 import { loadDiscoverFilters, saveDiscoverFilters } from '../api/discoverSettings';
 import { readCache, removeCache, writeCache } from '../api/readerCache';
 import { DISCOVER_SETTINGS_EVENT } from '../api/readerSync';
-import { DISCOVER_CHIPS, moodFromDiscoverQuery } from '../../shared/moodMemory/moods.ts';
+import { chipSearch, DISCOVER_CHIPS, moodFromDiscoverQuery } from '../../shared/moodMemory/moods.ts';
 import { readHistory } from '../api/homeRows';
 import { rankForReader } from '../../shared/taste.ts';
 import { trackMoodSearch, trackResults } from '../api/analytics';
@@ -35,6 +35,7 @@ import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
 import { PersonalRows } from '../components/PersonalRows';
 import { QuoteCarousel } from '../components/QuoteCarousel';
+import { WelcomeGuide } from '../components/WelcomeGuide';
 import { useVoiceInput } from '../components/useVoiceInput';
 import { clipText, MOOD_REQUEST_MAX } from '../../shared/limits.ts';
 
@@ -127,6 +128,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, []);
   const [recentMoods, setRecentMoods] = useState<RecentMood[]>([]);
   const requestIdRef = useRef(0);
+  const resultsRef = useRef<HTMLElement>(null);
   // Spoken moods land in the box, after anything already typed, for the reader to check before searching.
   const voice = useVoiceInput((text) => setPrompt((prev) => clipText(`${prev.trim()} ${text}`, MOOD_REQUEST_MAX)));
   const isVoiceActive = voice.status !== 'idle';
@@ -165,6 +167,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (!isNextBatch) {
       clearShownBookIds();
       setStatus('loading');
+      // On a phone the results start below the screen, so a tapped mood would seem to do nothing.
+      if (record) {
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
+      }
     } else {
       setIsLoadingMore(true);
     }
@@ -252,8 +259,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleChipClick = (chip: string) => {
-    setPrompt(chip);
-    fetchRecommendations(chip, false, true);
+    const search = chipSearch(chip);
+    setPrompt(search);
+    fetchRecommendations(search, false, true);
   };
 
   const updateFilters = (next: DiscoverFilters) => {
@@ -307,7 +315,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       romantic: 'Romantic and cozy',
       curious: 'Happy and curious',
     };
-    const targetQuery = moodQueryMap[selectedMood] || `${selectedMood.charAt(0).toUpperCase() + selectedMood.slice(1)} mood`;
+    const targetQuery = (moodQueryMap[selectedMood] && chipSearch(moodQueryMap[selectedMood])) || `${selectedMood.charAt(0).toUpperCase() + selectedMood.slice(1)} mood`;
     setPrompt(targetQuery);
     fetchRecommendations(targetQuery, false, true);
   };
@@ -344,7 +352,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const chipSuggestions = (
     <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Try one of these moods">
-      {SOFT_MOOD_CHIPS.filter((c) => c.toLowerCase() !== lastQuery.toLowerCase()).slice(0, 4).map((chip) => (
+      {SOFT_MOOD_CHIPS.filter((c) => chipSearch(c).toLowerCase() !== lastQuery.toLowerCase()).slice(0, 4).map((chip) => (
         <button
           key={chip}
           type="button"
@@ -357,13 +365,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     </div>
   );
 
+  const quoteCarousel = <QuoteCarousel recentMood={prompt || 'reflective'} onSelectMood={handleQuoteSelectMood} />;
+
   return (
     <div className="max-w-3xl mx-auto space-y-10 sm:space-y-12 py-4 sm:py-8 animate-in fade-in duration-200">
-      {/* Calm Literary Quote Carousel */}
-      <QuoteCarousel
-        recentMood={prompt || 'reflective'}
-        onSelectMood={handleQuoteSelectMood}
-      />
+      {/* Calm Literary Quote Carousel. Visitors get it lower down, so the first screen says what ReadMood is. */}
+      {isSignedIn && quoteCarousel}
 
       {/* 1. Clean Editorial Heading */}
       <section className="space-y-3 text-center">
@@ -371,7 +378,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           What are you in the mood to read?
         </h1>
         <p className="text-base text-[var(--color-muted)] max-w-xl mx-auto leading-relaxed">
-          Describe the atmosphere, feeling, or style you want to get lost in.
+          {isSignedIn
+            ? 'Describe the atmosphere, feeling, or style you want to get lost in.'
+            : 'ReadMood finds books that suit how you feel and keeps track of what you read. You can try it without an account.'}
         </p>
       </section>
 
@@ -494,7 +503,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           aria-label="Quick moods"
         >
           {SOFT_MOOD_CHIPS.map((chip) => {
-            const isActive = prompt.trim().toLowerCase() === chip.toLowerCase();
+            const isActive = prompt.trim().toLowerCase() === chipSearch(chip).toLowerCase();
             return (
               <button
                 key={chip}
@@ -628,30 +637,15 @@ export const HomePage: React.FC<HomePageProps> = ({
       )}
 
       {/* 4. Results area: idle, loading, error, empty or book cards */}
-      <section className="space-y-6 pt-2" aria-label="Recommendations" aria-busy={isLoading}>
+      <section ref={resultsRef} className="space-y-6 pt-2 scroll-mt-20" aria-label="Recommendations" aria-busy={isLoading}>
         {status === 'idle' ? (
           <PersonalRows onSelectBook={onSelectBook} onAddToShelf={onAddToShelf} isSignedIn={isSignedIn}>
-            <div className="py-10 text-center space-y-2 text-[var(--color-muted)]">
-              <p className="font-serif text-lg font-medium text-[var(--color-ink)]">
-                Ready to find your next great read?
-              </p>
-              <p className="text-sm max-w-md mx-auto leading-relaxed">
-                Describe what you are in the mood for above, select a mood chip, or click{' '}
-                <button
-                  type="button"
-                  onClick={() => handleSearchSubmit()}
-                  className="font-semibold text-[var(--color-ink)] underline underline-offset-4 hover:opacity-80 cursor-pointer"
-                >
-                  Discover
-                </button>{' '}
-                to explore books.
-              </p>
-            </div>
+            <WelcomeGuide isSignedIn={isSignedIn} onCreateAccount={onCreateAccount} />
           </PersonalRows>
         ) : isLoading ? (
           <div className="space-y-4" aria-hidden="true">
             <p className="text-center text-sm text-[var(--color-muted)]">
-              Finding books for “{lastQuery}”…
+              Finding books for “{lastQuery}”… This usually takes about 10 seconds.
             </p>
             {[1, 2, 3].map((i) => (
               <div
@@ -775,6 +769,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
       </section>
+
+      {!isSignedIn && quoteCarousel}
     </div>
   );
 };

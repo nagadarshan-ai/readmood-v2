@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeMoodMemory, MoodSessionInput, topLiftsForMood } from './insights.ts';
 import { SessionAttrs, snapshotBookAttrs, pageBucketFor, primaryGenreFor } from './attributes.ts';
-import { moodFromDiscoverQuery, MoodId, MOODS } from './moods.ts';
+import { chipSearch, DISCOVER_CHIPS, moodFromDiscoverQuery, MoodId, MOODS } from './moods.ts';
 import { applyMoodMemoryBoost } from './boost.ts';
 
 const NOW = new Date('2026-11-06T12:00:00Z');
@@ -260,6 +260,10 @@ describe('moodFromDiscoverQuery', () => {
     expect(moodFromDiscoverQuery('Romantic and cozy')).toBe('calm');
     expect(moodFromDiscoverQuery('Deep and philosophical')).toBe('calm');
     expect(moodFromDiscoverQuery('Happy and curious')).toBe('content');
+  });
+
+  it('maps what a chip searches for to the same mood as its label', () => {
+    for (const { label, mood } of DISCOVER_CHIPS) expect(moodFromDiscoverQuery(chipSearch(label))).toBe(mood);
   });
 
   it('maps typed text and returns null when nothing matches', () => {

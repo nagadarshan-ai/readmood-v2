@@ -258,6 +258,8 @@ export default function App() {
     setShelfMap((prev) => ({ ...prev, [book.id]: shelf }));
     try {
       await addToShelf(book, shelf);
+      // Kept on this device and moved into the account at sign-in (migrateLegacy.ts).
+      if (!session) setNotice('Saved on this device. Create a free account to see your shelf.');
     } catch (err) {
       console.error('Failed to add book to shelf:', err);
     }
@@ -270,6 +272,7 @@ export default function App() {
     try {
       const bookToPass = selectedBook?.id === bookId ? selectedBook : bookId;
       await addToShelf(bookToPass, shelf);
+      if (!session) setNotice('Saved on this device. Create a free account to see your shelf.');
     } catch (err) {
       console.error('Failed to update shelf:', err);
     }
