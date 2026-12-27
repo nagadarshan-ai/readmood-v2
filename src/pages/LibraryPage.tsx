@@ -19,6 +19,7 @@ import {
   deleteReadingSession,
   getBook,
   getDiscoveredBooks,
+  openShareBook,
 } from '../api';
 import { ShelfTabs, LibraryTabType } from '../components/ShelfTabs';
 import { BookCover } from '../components/BookCover';
@@ -47,6 +48,7 @@ import {
   History,
   Trash2,
   Gift,
+  Share,
 } from 'lucide-react';
 
 function getFallbackBook(bookId: string, totalPages: number = 300): Book {
@@ -492,7 +494,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                             : `Updated ${item.lastUpdated}`}
                         </span>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {item.shelf === 'want_to_read' ? (
                             <Button
                               variant="secondary"
@@ -512,6 +514,16 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                               >
                                 Log session
                               </Button>
+                              {item.shelf === 'finished' && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => openShareBook({ ...item, book })}
+                                  icon={<Share className="w-3.5 h-3.5" strokeWidth={1.5} />}
+                                >
+                                  Share
+                                </Button>
+                              )}
                               <Button
                                 variant="primary"
                                 size="sm"

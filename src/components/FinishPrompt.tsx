@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Check, Clock, History, Undo2, X } from 'lucide-react';
+import { BookOpen, Clock, History, Undo2, X } from 'lucide-react';
 import {
   FINISH_CHECK_EVENT,
   recordReadingSession,
@@ -72,10 +72,14 @@ export const FinishPrompt: React.FC = () => {
   }, [bookId]);
 
   const item = shelves.find((s) => s.bookId === bookId);
-  if (!asked || !bookId || !item) return null;
+  const finished = item?.shelf === 'finished';
+  // Answered: ShareBook takes over from here.
+  useEffect(() => {
+    if (finished) setAsked(null);
+  }, [finished]);
+  if (!asked || !bookId || !item || finished) return null;
 
   const close = () => setAsked(null);
-  const finished = item.shelf === 'finished';
   const check = checkFinish(item, sessions);
   const minutesLeft = Math.min(MAX_SESSION_MINUTES, minutesLeftOn(date, sessions));
 
@@ -136,7 +140,7 @@ export const FinishPrompt: React.FC = () => {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 id="finish-title" className="font-serif text-lg font-bold">
-              {finished ? 'Finished!' : step === 'when' ? 'That was quick! When did you read this book?' : 'Add your reading time'}
+              {step === 'when' ? 'That was quick! When did you read this book?' : 'Add your reading time'}
             </h3>
             {(asked.title || item.book?.title) && (
               <p className="text-xs text-[var(--color-muted)] truncate">
@@ -160,18 +164,7 @@ export const FinishPrompt: React.FC = () => {
           </p>
         )}
 
-        {finished ? (
-          <>
-            <p className="text-sm text-[var(--color-muted)] flex items-center gap-2">
-              <Check className="w-4 h-4 text-[#2F6B4F] shrink-0" /> It now counts towards your goal and stats.
-            </p>
-            <div className="flex justify-end">
-              <Button size="sm" onClick={close}>
-                Done
-              </Button>
-            </div>
-          </>
-        ) : step === 'when' ? (
+        {step === 'when' ? (
           <div className="space-y-2">
             {choices.map(({ icon: Icon, title, detail, pick }) => (
               <button

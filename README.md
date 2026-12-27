@@ -175,6 +175,14 @@ vercel env run -- npm run test:e2e:deployed   # vercel env run supplies the prev
 
 See [docs/READER_DATA.md](docs/READER_DATA.md). Browser check against the emulators: `npm run test:e2e:reader`.
 
+### Sharing a finished book
+
+When a book becomes finished, "Finished!" shows its card and a **Share this book** button (`src/share/ShareBook.tsx`). Finished books in Library have a Share button too.
+The share page has three card designs, boxes for the book's name, the reader's name and their thoughts, and a preview that changes as they type. The browser draws the card (`src/share/draw.ts`) around the book's cover, on a colour taken from it or one the reader picks. A book with no cover gets a plain one with its title. The words, colours and addresses are in `shared/shareBook.ts`. Nothing is stored.
+A phone's share menu gets the picture itself. On a computer no site lets a web page attach one, so the card is downloaded, the site opens with the message written, and the reader drags the card in. Instagram takes no message from a link, so it only opens.
+`GET /api/cover` supplies the cover, because Google Books doesn't let a page put its images in a picture.
+Browser check against the emulators: `npm run test:e2e:share` (`LIVE_COVERS=1` uses the real cover sites).
+
 ### Firestore rules
 
 `firebase.json` targets the `(default)` database, so `firebase deploy --only firestore` deploys `firestore.rules` and `firestore.indexes.json` to it. The gift queries need no composite indexes.
