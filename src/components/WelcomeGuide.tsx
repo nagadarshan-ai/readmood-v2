@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BarChart2, ChevronDown, Gift, Library, Sparkles } from 'lucide-react';
 import { Button } from './Button';
 
@@ -31,46 +31,54 @@ const ACCOUNT_FEATURES = [
 
 const QUESTIONS = [
   {
-    q: 'Do I need an account?',
-    a: 'No, anyone can search for books. You need a free account to see your shelf, track your reading and send gifts.',
-  },
-  {
     q: 'Is ReadMood free?',
     a: 'Yes. Searching is free, and so is an account. You only pay if you buy a book from a shop.',
   },
   {
-    q: 'Can I speak instead of typing?',
-    a: 'Yes. Press Speak and say how you feel in Hindi, Kannada or English. Your words appear in the box, so you can check them before you press Discover.',
+    q: 'Do I need an account?',
+    a: 'No, anyone can search for books. You need a free account to see your shelf, track your reading and send gifts.',
   },
   {
     q: 'Which languages can I read in?',
     a: 'English and 22 Indian languages, including Hindi, Kannada, Tamil and Bengali. Choose one under Language. Some languages have shorter lists, because book catalogues list fewer books in them.',
   },
   {
-    q: 'Are these real books?',
-    a: 'Yes. AI suggests the books, then ReadMood looks each one up in Google Books or Open Library and leaves out any it can’t find.',
-  },
-  {
     q: 'What if the books don’t suit me?',
     a: 'Tap Not my mood on a book and your next searches will avoid it. You can also describe your mood in more detail, or choose a language, length or type of book.',
   },
   {
-    q: 'Can I read the books here?',
-    a: 'No. ReadMood helps you choose a book and gives you links to find it. It doesn’t sell books.',
-  },
-  {
-    q: 'Can I add a book I’m already reading?',
-    a: 'Yes. With an account, open Library and press Add books. If the book isn’t listed, you can type in its details yourself.',
-  },
-  {
-    q: 'Can I use it on my phone and my computer?',
-    a: 'Yes. Sign in with the same account, and your shelves and reading progress appear on both.',
-  },
-  {
-    q: 'Does my friend need an account to open a gift?',
-    a: 'No. You send them a link, on WhatsApp for example, and they can open it straight away. They need an account only to keep the book on their own shelf.',
+    q: 'Can I read or buy the books here?',
+    a: 'No. ReadMood helps you choose a book and gives you links to find it.',
   },
 ];
+
+/** The common questions. Opening one closes the one that was open. */
+const Questions: React.FC = () => {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="border-y border-[var(--color-line)] divide-y divide-[var(--color-line)]">
+      {QUESTIONS.map(({ q, a }) => (
+        <details key={q} open={open === q} className="group">
+          <summary
+            onClick={(e) => {
+              e.preventDefault(); // the browser would open it without closing the last one
+              setOpen(open === q ? null : q);
+            }}
+            className="flex items-center justify-between gap-4 min-h-[48px] py-3 text-sm font-medium cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
+          >
+            {q}
+            <ChevronDown
+              className="w-4 h-4 shrink-0 text-[var(--color-muted)] transition-transform group-open:rotate-180"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </summary>
+          <p className="pb-4 pr-8 text-sm text-[var(--color-muted)] leading-relaxed">{a}</p>
+        </details>
+      ))}
+    </div>
+  );
+};
 
 /** What ReadMood is and how to use it, for visitors and for readers with no history yet. */
 export const WelcomeGuide: React.FC<WelcomeGuideProps> = ({ isSignedIn, onCreateAccount }) => (
@@ -125,21 +133,7 @@ export const WelcomeGuide: React.FC<WelcomeGuideProps> = ({ isSignedIn, onCreate
           <h2 id="questions" className="font-serif text-xl font-bold tracking-tight">
             Common questions
           </h2>
-          <div className="border-y border-[var(--color-line)] divide-y divide-[var(--color-line)]">
-            {QUESTIONS.map(({ q, a }) => (
-              <details key={q} className="group">
-                <summary className="flex items-center justify-between gap-4 min-h-[48px] py-3 text-sm font-medium cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]">
-                  {q}
-                  <ChevronDown
-                    className="w-4 h-4 shrink-0 text-[var(--color-muted)] transition-transform group-open:rotate-180"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                </summary>
-                <p className="pb-4 pr-8 text-sm text-[var(--color-muted)] leading-relaxed">{a}</p>
-              </details>
-            ))}
-          </div>
+          <Questions />
         </section>
       </>
     )}
