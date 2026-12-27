@@ -2,18 +2,18 @@ import React from 'react';
 import { Play } from 'lucide-react';
 
 /**
- * The short film about ReadMood that visitors see on the home page. The files are in public/.
- * Keep the video under about 10 MB: many visitors watch on mobile data.
+ * The walkthrough that shows visitors how to use ReadMood, on the home page. The files are in public/.
+ * Keep it under about 10 MB: many visitors watch on mobile data.
  */
 const VIDEO = {
-  src: '/readmood-film.mp4',
-  poster: '/readmood-film.jpg',
-  captions: '/readmood-film.vtt',
+  src: '/readmood-walkthrough.mp4',
+  poster: '/readmood-walkthrough.jpg',
+  captions: '/readmood-walkthrough.vtt',
 };
 
 const PLAYER_ID = 'home-video-player';
 
-/** The film. Nothing plays, and the video isn't downloaded, until someone presses play. */
+/** The walkthrough. Nothing plays, and the video isn't downloaded, until someone presses play. */
 export const HomeVideo: React.FC = () => (
   <section aria-labelledby="home-video" className="space-y-4">
     <h2 id="home-video" className="font-serif text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--color-ink)]">
@@ -34,8 +34,8 @@ export const HomeVideo: React.FC = () => (
   </section>
 );
 
-/** Goes to the film, which is below the search, and plays it. */
-export const WatchFilmButton: React.FC = () => (
+/** Goes to the walkthrough, which is below the search, and plays it. */
+export const WatchVideoButton: React.FC = () => (
   <button
     type="button"
     onClick={() => {
@@ -48,6 +48,6 @@ export const WatchFilmButton: React.FC = () => (
     className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-sm font-medium text-[#B8472C] rounded-full hover:bg-[#B8472C]/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
   >
     <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-    Watch the 1-minute film
+    See how it works (2 min)
   </button>
 );

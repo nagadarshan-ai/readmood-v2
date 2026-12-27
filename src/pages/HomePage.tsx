@@ -35,7 +35,7 @@ import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
 import { PersonalRows } from '../components/PersonalRows';
 import { QuoteCarousel } from '../components/QuoteCarousel';
-import { HomeVideo, WatchFilmButton } from '../components/HomeVideo';
+import { HomeVideo, WatchVideoButton } from '../components/HomeVideo';
 import { WelcomeGuide } from '../components/WelcomeGuide';
 import { useVoiceInput } from '../components/useVoiceInput';
 import { clipText, MOOD_REQUEST_MAX } from '../../shared/limits.ts';
@@ -367,7 +367,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
 
   // Visitors only, and out of the way once they have searched.
-  const showFilm = !isSignedIn && status === 'idle';
+  const showVideo = !isSignedIn && status === 'idle';
 
   const quoteCarousel = <QuoteCarousel recentMood={prompt || 'reflective'} onSelectMood={handleQuoteSelectMood} />;
 
@@ -386,7 +386,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             ? 'Describe the atmosphere, feeling, or style you want to get lost in.'
             : 'ReadMood finds books that suit how you feel and keeps track of what you read. You can try it without an account.'}
         </p>
-        {showFilm && <WatchFilmButton />}
+        {showVideo && <WatchVideoButton />}
       </section>
 
       {/* 2. Mood Input Box & Soft Chips */}
@@ -610,7 +610,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </fieldset>
       </section>
 
-      {showFilm && <HomeVideo />}
+      {showVideo && <HomeVideo />}
 
       {/* Screen-reader status for loading / results / errors */}
       <p className="sr-only" role="status" aria-live="polite">
