@@ -10,7 +10,7 @@ interface WelcomeGuideProps {
 const STEPS = [
   {
     title: 'Say how you feel',
-    text: 'Type a few words or tap a mood above. You can also press Speak and say it in Hindi, Kannada or English.',
+    text: 'Type a few words or tap a mood above. You can also press Speak and say it in English or any of 22 Indian languages.',
   },
   {
     title: 'See books that suit it',
