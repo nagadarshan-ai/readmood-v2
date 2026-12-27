@@ -46,10 +46,6 @@ const QUESTIONS = [
     q: 'Can I read the books here?',
     a: 'No. ReadMood helps you choose a book and gives you links to find it. It doesn’t sell books.',
   },
-  {
-    q: 'What happens to what I type or say?',
-    a: 'It goes to Sarvam AI to find your books, without your name or email. ReadMood doesn’t keep voice recordings, show ads or sell your data.',
-  },
 ];
 
 /** What ReadMood is and how to use it, for visitors and for readers with no history yet. */
