@@ -143,6 +143,7 @@ try {
   same(await state(lamp.id), ['currently_reading', 40, null], '"by mistake"');
   await page.getByLabel('Change shelf').first().selectOption('finished');
   await ask.getByRole('button', { name: 'I read it before' }).click();
+  await page.getByRole('button', { name: 'Not now' }).click();
   await ask.waitFor({ state: 'detached' });
   await flush();
   same(await state(lamp.id), ['finished', 100, 'read_earlier'], '"I read it before"');
@@ -185,7 +186,7 @@ try {
   await timeStep.getByLabel('Minutes').fill('15');
   await timeStep.getByRole('button', { name: 'Add time' }).click();
   await page.getByText('It now counts towards your goal and stats.').waitFor();
-  await page.getByRole('button', { name: 'Done' }).last().click();
+  await page.getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('button', { name: 'Skip' }).last().click();
   await flush();
   same(await state(lamp.id), ['finished', 100, 'read_here'], 'after 50 minutes');

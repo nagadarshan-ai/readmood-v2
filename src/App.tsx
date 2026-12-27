@@ -8,6 +8,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
 import { SignUpPage } from './pages/SignUpPage';
 import { FinishPrompt } from './components/FinishPrompt';
+import { ShareBook } from './share/ShareBook';
 import { BookDetailModal } from './components/BookDetailModal';
 import { readPendingClaim } from './api/giftsPublic';
 import { OPEN_GIFT_EVENT } from './gift/openGift';
@@ -479,6 +480,7 @@ export default function App() {
       />
 
       <FinishPrompt />
+      <ShareBook />
 
       {giftComposer && (
         <Suspense fallback={null}>

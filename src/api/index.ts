@@ -565,6 +565,16 @@ function askWhenRead(item: ShelfItem) {
   }
 }
 
+/** Fired when a book becomes finished, and by the Share button on one (ShareBook opens). */
+export const SHARE_BOOK_EVENT = 'readmood:share-book';
+
+export function openShareBook(item: ShelfItem, justFinished = false) {
+  if (typeof window !== 'undefined') {
+    const detail = { item: { ...item, book: item.book ?? findLocalBook(item.bookId) }, justFinished };
+    window.dispatchEvent(new CustomEvent(SHARE_BOOK_EVENT, { detail }));
+  }
+}
+
 /** The start of a book, for one that has none yet. */
 function startNow(item?: ShelfItem): Partial<ShelfItem> {
   return item?.startedTime || item?.startedAt ? {} : { startedAt: utcDay(), startedTime: nowIso() };
@@ -662,6 +672,7 @@ export async function addToShelf(
 
   save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', bookId), sanitizeForFirestore(updatedItem)));
   if (tooQuick) askWhenRead(updatedItem);
+  else if (shelf === 'finished' && existing?.shelf !== 'finished') openShareBook(updatedItem, true);
 
   return updatedItem;
 }
@@ -718,6 +729,7 @@ export async function updateShelf(bookId: string, updates: Partial<ShelfItem>): 
   saveLocalShelves(localItems);
 
   save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', bookId), sanitizeForFirestore(updatedItem), { merge: true }));
+  if (updatedItem.shelf === 'finished' && existing?.shelf !== 'finished') openShareBook(updatedItem, true);
 
   return updatedItem;
 }
@@ -874,6 +886,7 @@ export async function logProgressSession(
   }
 
   if (tooQuick) askWhenRead(updatedItem);
+  else if (updatedItem.shelf === 'finished' && !alreadyFinished) openShareBook(updatedItem, true);
 
   return { item: updatedItem, session: createdSession };
 }
@@ -979,6 +992,7 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
   // 1. Advance local shelf progress immediately
   const localItems = getLocalShelves();
   const existingIdx = localItems.findIndex((i) => i.bookId === input.bookId);
+  const wasShelf = localItems[existingIdx]?.shelf;
   let updatedShelfItem: ShelfItem | null = null;
   let tooQuick = false;
 
@@ -1028,6 +1042,7 @@ export async function recordReadingSession(input: RecordSessionInput): Promise<R
     save('shelf', (uid) => setDoc(doc(db, 'users', uid, 'shelf', input.bookId), sanitizeForFirestore(item), { merge: true }));
   }
   if (tooQuick && updatedShelfItem) askWhenRead(updatedShelfItem);
+  else if (updatedShelfItem?.shelf === 'finished' && wasShelf !== 'finished') openShareBook(updatedShelfItem, true);
 
   return session;
 }
