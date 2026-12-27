@@ -63,18 +63,29 @@ export type MoodSource = 'discover' | 'manual';
 /**
  * The quick-mood chips on Discover, in display order, with the "before" mood
  * each one records. Chips that describe a positive state map to a positive mood.
+ *
+ * `search` is what goes in the search box and to the server. A feeling alone gets
+ * books about that feeling ("Stressed and tired" found only The Bell Jar), so a
+ * low mood also has to say what kind of book would help.
  */
-export const DISCOVER_CHIPS: readonly { label: string; mood: MoodId }[] = [
-  { label: 'Sad, cheer me up', mood: 'sad' },
-  { label: 'Stressed and tired', mood: 'stressed' },
+export const DISCOVER_CHIPS: readonly { label: string; search?: string; mood: MoodId }[] = [
+  { label: 'Sad, cheer me up', search: 'Sad, cheer me up with something warm and funny', mood: 'sad' },
+  { label: 'Stressed and tired', search: 'Stressed and tired, I want something calm and comforting', mood: 'stressed' },
   { label: 'Bored, fast-paced', mood: 'bored' },
-  { label: 'Romantic and cozy', mood: 'calm' },
+  { label: 'Romantic and cozy', search: 'Romantic and cozy, with a happy ending', mood: 'calm' },
   { label: 'Deep and philosophical', mood: 'calm' },
   { label: 'Happy and curious', mood: 'content' },
 ];
 
-/** Chip text (lower case) → "before" mood. */
-export const DISCOVER_CHIP_MOODS: Record<string, MoodId> = Object.fromEntries(DISCOVER_CHIPS.map((c) => [c.label.toLowerCase(), c.mood]));
+/** What a chip searches for. Any other text is returned as it is. */
+export function chipSearch(label: string): string {
+  return DISCOVER_CHIPS.find((c) => c.label === label)?.search ?? label;
+}
+
+/** Chip label or search text (lower case) → "before" mood. */
+export const DISCOVER_CHIP_MOODS: Record<string, MoodId> = Object.fromEntries(
+  DISCOVER_CHIPS.flatMap((c) => [c.label, chipSearch(c.label)].map((text) => [text.toLowerCase(), c.mood]))
+);
 
 /** Free-text fallback, most specific first. Used for typed Discover queries. */
 const TEXT_RULES: [RegExp, MoodId][] = [

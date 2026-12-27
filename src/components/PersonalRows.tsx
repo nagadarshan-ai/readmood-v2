@@ -81,7 +81,7 @@ export const PersonalRows: React.FC<PersonalRowsProps> = ({ onSelectBook, onAddT
     return (
       <>
         {children}
-        {history.rows.length === 0 && (
+        {isSignedIn && history.rows.length === 0 && (
           <div className="rounded-[12px] border border-dashed border-[var(--color-line)] bg-[var(--color-card)]/50 p-5 flex flex-col items-center gap-4 text-center">
             <div className="flex gap-2.5" aria-hidden="true">
               {[1, 2, 3].map((i) => (
@@ -89,9 +89,7 @@ export const PersonalRows: React.FC<PersonalRowsProps> = ({ onSelectBook, onAddT
               ))}
             </div>
             <p className="text-sm text-[var(--color-muted)] max-w-sm">
-              {isSignedIn
-                ? 'Finish your first book, and picks chosen for you will appear here.'
-                : 'Sign in and finish your first book, and picks chosen for you will appear here.'}
+              Finish your first book, and picks chosen for you will appear here.
             </p>
           </div>
         )}
