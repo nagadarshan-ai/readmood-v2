@@ -28,6 +28,8 @@ if (/^\/admin\/?$/.test(window.location.pathname)) {
 } else if (/^\/auth\/action\/?$/.test(window.location.pathname)) {
   // Firebase email links (password reset, email verification…) open ReadMood's own page.
   import('./auth/AuthActionPage').then(({ AuthActionPage }) => root.render(<AuthActionPage />));
+} else if (import.meta.env.VITE_DEPLOY_ENV !== 'production' && /^\/try-share\/?$/.test(window.location.pathname)) {
+  import('./TryShare').then(({ TryShare }) => root.render(<TryShare />));
 } else if (giftId) {
   // Gift recipients get a small, separate bundle: no Firebase Auth or Firestore.
   import('./gift/RecipientApp').then(({ RecipientApp }) => root.render(<RecipientApp giftId={giftId} />));
