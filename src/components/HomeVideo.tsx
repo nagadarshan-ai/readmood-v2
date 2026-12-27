@@ -44,20 +44,23 @@ export const HomeVideo: React.FC = () => {
       <h2 id="home-video" className="font-serif text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--color-ink)]">
         See ReadMood in action
       </h2>
-      <div className="space-y-1">
-        <video
-          ref={player}
-          id={PLAYER_ID}
-          controls
-          playsInline
-          preload="none"
-          poster={VIDEO.poster}
-          aria-labelledby="home-video"
-          className="w-full aspect-video rounded-[14px] border border-[var(--color-line)] object-cover scroll-mt-32"
-        >
-          <source src={VIDEO.src} type="video/mp4" />
-          <track kind="captions" src={VIDEO.captions} srcLang="en" label="English" />
-        </video>
+      <div className="space-y-2">
+        {/* The video has the page's own cream background, so a dark frame sets it apart. */}
+        <div className="rounded-2xl bg-[var(--color-ink)] p-1.5 sm:p-2.5 shadow-[0_18px_40px_-12px_rgba(28,26,23,0.35)]">
+          <video
+            ref={player}
+            id={PLAYER_ID}
+            controls
+            playsInline
+            preload="none"
+            poster={VIDEO.poster}
+            aria-labelledby="home-video"
+            className="w-full aspect-video block rounded-[10px] object-cover scroll-mt-32"
+          >
+            <source src={VIDEO.src} type="video/mp4" />
+            <track kind="captions" src={VIDEO.captions} srcLang="en" label="English" />
+          </video>
+        </div>
         <div className="flex justify-end">
           <button type="button" onClick={toggleCaptions} className={LINK_BUTTON}>
             <Captions className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
