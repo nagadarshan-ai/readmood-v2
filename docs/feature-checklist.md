@@ -35,7 +35,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.15 | Discover with a finished book on the shelf, before searching | "Picked for you" with "Because you finished …"; more rows with more history (README, "Rows picked for the reader") | `shared/homeRows.test.ts`, `src/api/homeRows.test.ts` |
 | 1.16 | "Not for me" / "Shelf" on a book in a row | The book goes and another takes its place / the button says "On shelf" | `src/api/homeRows.test.ts` (partly) |
 | 1.17 | Search as a reader with finished books | "Sorted by your mood, your taste and a little variety."; a card by an author they finished says so | `shared/taste.test.ts` |
-| 1.18 | Discover signed out, before searching | The first screen says what ReadMood does; below the filters: how it works, what an account adds, five common questions. Opening one question closes the other | — |
+| 1.18 | Discover signed out, before searching | The first screen says what ReadMood does and has "Watch the 1-minute film", which goes to the film and plays it; nothing plays by itself; below the filters: how it works, what an account adds, five common questions. Opening one question closes the other | — |
 | 1.19 | Discover as a new signed-in reader | "How ReadMood works", plus a hint that picks will appear | — |
 
 ## 2. Book details and prices
