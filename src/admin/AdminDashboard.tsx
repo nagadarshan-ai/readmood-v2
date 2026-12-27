@@ -14,6 +14,7 @@ import { adminApi, AdminApiError, AccountSummary, AuditEntry, HealthData, JobRun
 import { BarList, ChartFrame, DataTable, fmtCell, InfoTip, LineChart, MinGroupContext, NoDataContext, nothingToDraw, Skeleton, StatTile } from './charts';
 import { finishTotpEnrollment, hasTotp, startTotpEnrollment } from '../api/mfa';
 import { formatCount } from '../../shared/format.ts';
+import { QUESTIONS, RATINGS, ratingLabel, type FeedbackEntry } from '../../shared/feedback.ts';
 import { EMAIL_MAX } from '../../shared/limits.ts';
 
 const HELP = {
@@ -202,6 +203,7 @@ export default function AdminDashboard({ user, me, onReauthRequired }: { user: U
     { id: 'overview', label: 'Overview' },
     { id: 'usage', label: 'Usage' },
     { id: 'gifts', label: 'Gifts' },
+    { id: 'feedback', label: 'Reader feedback' },
     { id: 'health', label: 'System health' },
     { id: 'accounts', label: 'Account actions' },
     ...(me.role === 'owner' ? [{ id: 'audit', label: 'Audit log' }] : []),
@@ -448,6 +450,7 @@ export default function AdminDashboard({ user, me, onReauthRequired }: { user: U
             </MinGroupContext.Provider>
           )}
 
+          <FeedbackSection onError={handle} />
           {health ? <HealthSection health={health} /> : loading && <SkeletonCard />}
           <AccountsSection onError={handle} isOwner={me.role === 'owner'} />
           {me.role === 'owner' && <AuditSection onError={handle} />}
@@ -456,9 +459,6 @@ export default function AdminDashboard({ user, me, onReauthRequired }: { user: U
           <ul className="rm-soon" aria-label="Coming soon">
             <li>
               <strong>Invites</strong> — coming soon. Invite totals will appear here once invites launch.
-            </li>
-            <li>
-              <strong>Reader feedback</strong> — coming soon. Feedback totals will appear here once in-app feedback launches.
             </li>
           </ul>
         </main>
@@ -820,6 +820,56 @@ const StaffCard: React.FC<{ onError: (e: unknown) => void }> = ({ onError }) => 
         </p>
       )}
     </div>
+  );
+};
+
+const FeedbackSection: React.FC<{ onError: (e: unknown) => void }> = ({ onError }) => {
+  const [entries, setEntries] = useState<FeedbackEntry[] | null>(null);
+  const load = useCallback(() => adminApi.feedback().then((r) => setEntries(r.entries), onError), [onError]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return (
+    <Card
+      id="feedback"
+      title="Reader feedback"
+      lead="Answers from the form at /feedback, newest first. Names and emails aren’t collected."
+      action={
+        <button className="rm-btn rm-btn-quiet" onClick={() => void load()}>
+          <RefreshCw size={16} strokeWidth={1.75} aria-hidden="true" /> Refresh
+        </button>
+      }
+    >
+      {entries?.length ? (
+        <>
+          <p className="rm-small">
+            {RATINGS.map((r) => (
+              <span key={r.value} className="rm-chip">
+                {r.label}: {entries.filter((e) => e.rating === r.value).length}
+              </span>
+            ))}
+          </p>
+          <ul className="rm-feedback">
+            {entries.map((e) => (
+              <li key={e.id}>
+                <p>
+                  <strong>{ratingLabel(e.rating)}</strong> <span className="rm-muted rm-small">{when(e.at)}</span>
+                </p>
+                {QUESTIONS.filter((q) => e[q.id]).map((q) => (
+                  <p key={q.id}>
+                    <span className="rm-muted rm-small">{q.label}</span>
+                    <br />
+                    {e[q.id]}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="rm-empty-line">{entries ? 'No feedback yet' : 'Loading…'}</p>
+      )}
+    </Card>
   );
 };
 

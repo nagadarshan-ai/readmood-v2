@@ -14,6 +14,7 @@ import type { HttpHandler } from './server/http.ts';
 import { adminRouter } from './server/admin/handlers.ts';
 import { eventsHandler } from './server/analytics/handlers.ts';
 import { authEmailHandler } from './server/email/authEmail.ts';
+import { feedbackHandler } from './server/feedback.ts';
 import { rollupCronHandler } from './server/analytics/cron.ts';
 import { readFile } from 'fs/promises';
 import { guarded } from './server/guard.ts';
@@ -72,6 +73,7 @@ app.all('/api/cover', plain(coverHandler));
 // Analytics + admin (on Vercel: api/events.ts, api/admin-router.ts, api/cron/rollup.ts).
 app.all('/api/events', plain(eventsHandler));
 app.all('/api/auth/email', plain(authEmailHandler));
+app.all('/api/feedback', plain(feedbackHandler));
 app.all('/api/csp-report', plain(cspReportHandler));
 app.all('/api/admin/:route', withParams(adminRouter));
 app.all('/api/cron/rollup', plain(rollupCronHandler));

@@ -10,6 +10,7 @@
  *   POST /api/admin/rollup             owner       → run the rollup now, today included (rate-limited, audited)
  *   POST /api/admin/lookup             any admin   → one reader's summary (audited)
  *   POST /api/admin/account            any admin   → suspend | reactivate | reset_password | delete (audited)
+ *   GET  /api/admin/feedback           any admin   → answers from the /feedback form, newest first
  *   GET  /api/admin/roles              owner       → admins and owners (masked)
  *   POST /api/admin/roles              owner       → grant or remove "admin" (audited)
  *   GET  /api/admin/audit              owner       → audit log
@@ -30,6 +31,7 @@ import { errorSummary } from '../../shared/redact.ts';
 import { percentile } from '../analytics/metrics.ts';
 import { appendAudit, listAudit } from './audit.ts';
 import { deleteReaderAccount, resolveReader, sendPasswordResetEmail, setSuspended, summarize } from './accounts.ts';
+import { listFeedback } from '../feedback.ts';
 import { NOT_FOUND, requireAdmin } from './auth.ts';
 import { listRoles, setRole } from './roles.ts';
 import { siteUrlFor } from '../email/authEmail.ts';
@@ -284,6 +286,13 @@ export const rolesHandler = apiRoute({
   },
 });
 
+export const feedbackListHandler = apiRoute({
+  GET: async (req, res) => {
+    await requireAdmin(req);
+    return res.status(200).json({ entries: await listFeedback(await store()) });
+  },
+});
+
 export const auditHandler = apiRoute({
   GET: async (req, res) => {
     await requireAdmin(req, { owner: true });
@@ -302,6 +311,7 @@ export const ADMIN_ROUTE_HANDLERS: Record<string, HttpHandler> = {
   account: accountHandler,
   roles: rolesHandler,
   audit: auditHandler,
+  feedback: feedbackListHandler,
 };
 
 export const adminRouter: HttpHandler = (req, res) => {

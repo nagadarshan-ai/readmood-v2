@@ -21,6 +21,10 @@
       "destination": "/api/events?route=auth-email"
     },
     {
+      "source": "/api/feedback",
+      "destination": "/api/events?route=feedback"
+    },
+    {
       "source": "/g/:giftId",
       "destination": "/api/gift-router?route=page&giftId=:giftId"
     },

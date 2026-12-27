@@ -1,6 +1,7 @@
 /** Thin client for /api/admin/*. Every call sends a fresh ID token; the server re-checks the role each time. */
 import { auth } from '../api/firebase';
 import { authHeader, readJson } from '../api/http';
+import type { FeedbackEntry } from '../../shared/feedback.ts';
 import type { DashboardData, Period } from '../../shared/analytics/dashboard.ts';
 
 export class AdminApiError extends Error {
@@ -100,4 +101,5 @@ export const adminApi = {
   roles: () => call<{ roles: RoleRow[] }>('roles'),
   setRole: (email: string, role: 'admin' | 'none') => call<{ roles: RoleRow[] }>('roles', { method: 'POST', body: JSON.stringify({ email, role }) }),
   audit: () => call<{ entries: AuditEntry[] }>('audit'),
+  feedback: () => call<{ entries: FeedbackEntry[] }>('feedback'),
 };

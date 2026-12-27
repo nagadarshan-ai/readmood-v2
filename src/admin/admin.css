@@ -1015,6 +1015,28 @@ html:has(.rm-admin) {
   border-top: 1px dashed var(--rm-line);
 }
 
+/* ------------------------------------------------------------------ Reader feedback */
+.rm-feedback {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 640px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+.rm-feedback li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+  border-top: 1px solid var(--rm-grid);
+}
+.rm-feedback p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* ------------------------------------------------------------------ Skeletons */
 .rm-skel {
   display: block;

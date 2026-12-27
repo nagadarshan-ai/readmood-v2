@@ -53,6 +53,7 @@ Every `/api` function is wrapped by `guarded()`:
 | `GET /api/events?route=reader-id` | signed-in | — | 30 / h per reader (per instance) |
 | `POST /api/auth/email` | reset: public · verify: signed-in | zod | 10 / h per IP; 3 / h per email or reader |
 | `POST /api/csp-report` | public (browsers) | parsed defensively | 60 / 10 min per IP (per instance) |
+| `POST /api/feedback` | public | zod | 20 / h per IP |
 | `POST /api/gifts/suggest` | verified email | zod | 40 / day per reader |
 | `POST /api/gifts` | verified email | zod + moderation | 10 / day per reader |
 | `GET /api/gifts` · `DELETE /api/gifts` (account deletion) | signed-in | — | 240 · 5 / h per reader |

@@ -1,7 +1,9 @@
 # Admin dashboard and anonymous analytics
 
 `/admin` shows how readers as a group use ReadMood. It never shows one reader's
-content. Every number is a total:
+shelves, notes, moods or gifts. The only text it shows is **Reader feedback**: answers people
+chose to send from the form at `/feedback`, which asks for no name or email.
+Every number is a total:
 
 - **Exact**: plain totals over everyone. Total, new and active readers (day / week / month),
   mood searches, books shelved, sessions logged, gifts created / opened / reacted.
@@ -38,6 +40,7 @@ Vercel Cron 19:30 UTC (01:00 IST) → GET /api/cron/rollup   api/cron/rollup.ts
 | `jobs` | one document per run: `{job, trigger: cron/manual/backfill, status, startedAt, finishedAt, durationMs, lastDay, error}` (90 days) | server only (System health → Recent runs) |
 | `search_misses` | normalised query **only after 3 different readers**, reader count | server only |
 | `api_metrics` | request count, 5xx count, response times (count per ms) per route per day | server only |
+| `feedback` | answers from `/feedback`: `{rating 1–5, liked, stuck, improve, at}`, kept until deleted | server only (admins via API) |
 | `audit_log` | append-only admin actions | server only (owners via API) |
 | `admin_roles` | who has a role (display only; never used to authorise) | server only |
 | `reader_ids` | readerId → uid, for support look-ups | server only |

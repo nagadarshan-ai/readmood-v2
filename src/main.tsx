@@ -28,6 +28,9 @@ if (/^\/admin\/?$/.test(window.location.pathname)) {
 } else if (/^\/auth\/action\/?$/.test(window.location.pathname)) {
   // Firebase email links (password reset, email verification…) open ReadMood's own page.
   import('./auth/AuthActionPage').then(({ AuthActionPage }) => root.render(<AuthActionPage />));
+} else if (/^\/feedback\/?$/.test(window.location.pathname)) {
+  // The feedback form is a small, separate bundle too: it is often the first page someone opens.
+  import('./feedback/FeedbackPage').then(({ FeedbackPage }) => root.render(<FeedbackPage />));
 } else if (giftId) {
   // Gift recipients get a small, separate bundle: no Firebase Auth or Firestore.
   import('./gift/RecipientApp').then(({ RecipientApp }) => root.render(<RecipientApp giftId={giftId} />));

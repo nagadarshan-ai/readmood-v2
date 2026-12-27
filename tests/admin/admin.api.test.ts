@@ -18,6 +18,7 @@ const { rollupCronHandler } = await import('../../server/analytics/cron.ts');
 const { runRollup } = await import('../../server/analytics/rollupJob.ts');
 const { clearOptOutCache } = await import('../../server/analytics/track.ts');
 const { anonIdFor, readerIdFor } = await import('../../server/analytics/ids.ts');
+const { feedbackHandler } = await import('../../server/feedback.ts');
 const { getAdminFirestore } = await import('../../server/firebaseAdmin.ts');
 const { addDays, dayOf } = await import('../../shared/analytics/events.ts');
 const { getAuth } = await import('firebase-admin/auth');
@@ -150,6 +151,20 @@ describe('POST /api/events', () => {
   });
 });
 
+describe('reader feedback', () => {
+  it('is sent without signing in, and read newest first by an admin', async () => {
+    for (const body of [{ rating: 3, stuck: 'The filters' }, { rating: 5, liked: 'The reasons' }]) {
+      expect((await call(feedbackHandler, { method: 'POST', body })).status).toBe(201);
+    }
+    const r = await admin('feedback', adminP.token);
+    expect(r.status).toBe(200);
+    expect(r.body.entries).toMatchObject([
+      { rating: 5, liked: 'The reasons', stuck: '' },
+      { rating: 3, liked: '', stuck: 'The filters' },
+    ]);
+  });
+});
+
 describe('rollup job', () => {
   const D = addDays(dayOf(), -2);
 
@@ -206,7 +221,7 @@ describe('rollup job', () => {
 
 describe('/api/admin', () => {
   it('refuses signed-out callers and readers on every route', async () => {
-    for (const route of ['me', 'stats', 'health', 'rollup', 'lookup', 'account', 'roles', 'audit']) {
+    for (const route of ['me', 'stats', 'health', 'rollup', 'lookup', 'account', 'roles', 'audit', 'feedback']) {
       const method = ['lookup', 'account', 'rollup'].includes(route) ? 'POST' : 'GET';
       expect((await admin(route, undefined, method, {})).status).toBe(404);
       expect((await admin(route, reader.token, method, {})).status).toBe(404);
