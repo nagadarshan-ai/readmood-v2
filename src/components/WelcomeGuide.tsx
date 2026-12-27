@@ -35,6 +35,10 @@ const QUESTIONS = [
     a: 'No, anyone can search for books. You need a free account to see your shelf, track your reading and send gifts.',
   },
   {
+    q: 'Is ReadMood free?',
+    a: 'Yes. Searching is free, and so is an account. You only pay if you buy a book from a shop.',
+  },
+  {
     q: 'Which languages can I read in?',
     a: 'English and 22 Indian languages, including Hindi, Kannada, Tamil and Bengali. Choose one under Language. Some languages have shorter lists, because book catalogues list fewer books in them.',
   },
@@ -43,8 +47,24 @@ const QUESTIONS = [
     a: 'Yes. AI suggests the books, then ReadMood looks each one up in Google Books or Open Library and leaves out any it can’t find.',
   },
   {
+    q: 'What if the books don’t suit me?',
+    a: 'Tap Not my mood on a book and your next searches will avoid it. You can also describe your mood in more detail, or choose a language, length or type of book.',
+  },
+  {
     q: 'Can I read the books here?',
     a: 'No. ReadMood helps you choose a book and gives you links to find it. It doesn’t sell books.',
+  },
+  {
+    q: 'Can I add a book I’m already reading?',
+    a: 'Yes. With an account, open Library and press Add books. If the book isn’t listed, you can type in its details yourself.',
+  },
+  {
+    q: 'Can I use it on my phone and my computer?',
+    a: 'Yes. Sign in with the same account, and your shelves and reading progress appear on both.',
+  },
+  {
+    q: 'Does my friend need an account to open a gift?',
+    a: 'No. You send them a link, on WhatsApp for example, and they can open it straight away. They need an account only to keep the book on their own shelf.',
   },
 ];
 
