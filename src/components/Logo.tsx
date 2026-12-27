@@ -24,8 +24,8 @@ export const Logo: React.FC<LogoProps> = ({ className = '', onClick }) => {
       className={`inline-flex items-center gap-2 group cursor-pointer select-none ${className}`}
       aria-label="ReadMood Home"
     >
-      {/* Flat print-like bookmark mark. No background here, or it fills the notch. Same shape as public/favicon.svg. */}
-      <div className="relative w-5 h-6.5 transition-transform group-hover:-translate-y-0.5 duration-150">
+      {/* Flat print-like bookmark mark */}
+      <div className="relative w-5 h-6.5 bg-[#D9593D] rounded-t-xs transition-transform group-hover:-translate-y-0.5 duration-150">
         <svg
           viewBox="0 0 20 26"
           fill="none"
