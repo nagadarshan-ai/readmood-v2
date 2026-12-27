@@ -41,7 +41,7 @@ flowchart TD
 
 ## What the reader does
 
-1. They describe a mood, like "I want something cozy and funny." They can type it, or press Speak and say it in Hindi, Kannada or English; the words appear in the box to check first. They can also set filters (language, genre, fiction or non-fiction) and pick a mood.
+1. They describe a mood, like "I want something cozy and funny." They can type it, or press Speak and say it in English or any of 22 Indian languages; the words appear in the box to check first. They can also set filters (language, genre, fiction or non-fiction) and pick a mood.
 2. They tap search and wait a few seconds.
 3. They see about 10–12 book cards, each with a short reason it fits.
 4. They can ask for more, and the app avoids books it has already shown
