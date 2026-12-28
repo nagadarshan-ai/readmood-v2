@@ -96,6 +96,8 @@ export interface ShelfItem {
   notes?: string;
   startedAt?: string;
   completedAt?: string;
+  /** Day from which the unfinished-book reminder may mention this book again, or 'never'. */
+  remindFrom?: string;
   /** Page reached before the book was moved to Finished by hand, so moving it back restores it. */
   pagesBeforeFinished?: number | null;
   /** When the reader started, to the minute (`startedAt` is only a day). */

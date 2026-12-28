@@ -10,6 +10,7 @@
  * 4. A session on a finished book is "Read again" and keeps it finished; a session
  *    without new pages on an unfinished book shows only the minutes.
  * 5. An absurd number saved before the limits is left out of totals and never changed.
+ * 6. A book left for a week is mentioned on Discover, with a way back in and two ways out.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -84,7 +85,6 @@ try {
   await page.locator('#signin-password').fill('secret123');
   await page.locator('form button[type="submit"]').first().click();
   await page.waitForFunction(async () => Boolean((await import('/src/api/firebase.ts')).auth.currentUser));
-  await page.getByRole('button', { name: 'Library' }).first().click();
 
   const flush = () => page.evaluate(async () => (await import('/src/api/index.ts')).waitForSync());
   const tab = (name) => page.getByRole('tab', { name }).or(page.getByRole('button', { name })).first().click();
@@ -99,6 +99,31 @@ try {
     await page.getByRole('button', { name: 'Skip' }).last().click();
     await flush();
   };
+
+  console.log('Reminder about an unfinished book');
+  const reminder = page.getByRole('region', { name: 'Pick up Small Lamp again?' });
+  await reminder.getByText(/You stopped at page 40 of 100, .+ ago/).waitFor();
+  await page.screenshot({ path: `${SHOTS}/9-unfinished-computer.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `${SHOTS}/10-unfinished-phone.png` });
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits a phone');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await reminder.getByRole('button', { name: 'Not now' }).click();
+  await reminder.waitFor({ state: 'detached' });
+  await flush();
+  same((await stored(lamp.id)).remindFrom > new Date().toISOString().slice(0, 10), true, '"Not now" waits for a later day');
+  await shelfDoc(lamp.id).set(item(lamp, { pagesRead: 40, startedAt: '2026-12-01' }));
+  await reminder.getByRole('button', { name: 'Stop reminding me' }).click();
+  await reminder.waitFor({ state: 'detached' });
+  await flush();
+  const { remindFrom, shelf: stillOn, pagesRead } = await stored(lamp.id);
+  same([remindFrom, stillOn, pagesRead], ['never', 'currently_reading', 40], '"Stop reminding me" keeps the book and page');
+  await shelfDoc(lamp.id).set(item(lamp, { pagesRead: 40, startedAt: '2026-12-01' }));
+  await reminder.getByRole('button', { name: 'Log reading' }).click();
+  await dialog.getByText('Small Lamp').waitFor();
+  same(await dialog.getByLabel("Page you've reached").inputValue(), '40', '"Log reading" opens the form at page');
+  await dialog.getByRole('button', { name: 'Close progress log' }).click();
+  await dialog.waitFor({ state: 'detached' });
 
   console.log('Number and text boxes');
   await tab(/Currently Reading/);

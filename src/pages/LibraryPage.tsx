@@ -82,11 +82,16 @@ function getFallbackBook(bookId: string, totalPages: number = 300): Book {
 interface LibraryPageProps {
   onSelectBook: (book: Book) => void;
   onGoToDiscover: () => void;
+  /** Open the progress form for this book, then call `onLogOpened`. */
+  logBookId?: string | null;
+  onLogOpened?: () => void;
 }
 
 export const LibraryPage: React.FC<LibraryPageProps> = ({
   onSelectBook,
   onGoToDiscover,
+  logBookId,
+  onLogOpened,
 }) => {
   const [activeTab, setActiveTab] = useState<LibraryTabType>('currently_reading');
   const [shelves, setShelves] = useState<ShelfItem[]>([]);
@@ -204,6 +209,19 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     setInputRating(item.rating || 0);
     setInputNotes(item.notes || '');
   };
+
+  const bookFor = (item: ShelfItem): Book =>
+    catalog.find((b) => b.id === item.bookId) ||
+    item.book ||
+    getDiscoveredBooks().find((b) => b.id === item.bookId) ||
+    getFallbackBook(item.bookId, item.totalPages);
+
+  useEffect(() => {
+    const item = logBookId && shelves.find((s) => s.bookId === logBookId);
+    if (!item) return;
+    openLoggingModal(item, bookFor(item));
+    onLogOpened?.();
+  }, [logBookId, shelves]);
 
   const handleSaveProgress = async () => {
     if (!loggingItem) return;
@@ -337,11 +355,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           ) : (
             <div className="space-y-4">
               {activeItems.map((item) => {
-                const book: Book =
-                  catalog.find((b) => b.id === item.bookId) ||
-                  item.book ||
-                  getDiscoveredBooks().find((b) => b.id === item.bookId) ||
-                  getFallbackBook(item.bookId, item.totalPages);
+                const book = bookFor(item);
 
                 const percentage = Math.round((pageReached(item) / (item.totalPages || 300)) * 100);
                 const minutesLogged = countedBookMinutes(item, sessions);
