@@ -131,6 +131,22 @@ export function aboutYou(book: TasteBook, { enjoyed, finished, fits }: TasteProf
   return undefined;
 }
 
+/**
+ * Whether to show a book the moment it is found, before the rest of the list can
+ * be ordered. One the reader has finished, or seems not to like, waits for that.
+ */
+export function canShowEarly(book: TasteBook, profile: TasteProfile): boolean {
+  return !profile.finished.some((b) => sameBook(b, book)) && tasteFit(book, profile) >= 0;
+}
+
+/** The whole list, with the books already on the page left where they are. */
+export function keepInPlace<T extends { book: TasteBook }>(onPage: T[], all: T[]): T[] {
+  return [
+    ...onPage.map((rec) => all.find((r) => r.book.id === rec.book.id) ?? rec),
+    ...all.filter((rec) => !onPage.some((r) => sameBook(r.book, rec.book))),
+  ];
+}
+
 export interface RankableRec {
   book: TasteBook;
   matchLabel?: string;

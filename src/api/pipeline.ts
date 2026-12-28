@@ -1,5 +1,5 @@
 import { BookRecommendation } from './types';
-import { saveDiscoveredBooks } from './discoveredBooks';
+import { getDiscoveredBooks, saveDiscoveredBooks } from './discoveredBooks';
 import { getMoodFallbackRecommendations } from './moodFallback';
 import { DEFAULT_FILTERS, DiscoverFilters, filtersKey, matchesFilters } from '../../shared/filters.ts';
 import { isMoodId, MoodId } from '../../shared/moodMemory/moods.ts';
@@ -12,6 +12,13 @@ const sessionShownBookIds = new Set<string>();
 
 export function getShownBookIds(): string[] {
   return Array.from(sessionShownBookIds);
+}
+
+/** Titles of the shown books, for the server to ask for others by name. */
+function getShownTitles(): string[] {
+  return getDiscoveredBooks()
+    .filter((b) => sessionShownBookIds.has(b.id))
+    .map((b) => b.title);
 }
 
 export function markBookAsShown(id: string): void {
@@ -106,6 +113,20 @@ export interface PipelineResponse {
   };
 }
 
+/** Reads a response of one JSON object per line, as the lines arrive. */
+async function readLines(body: ReadableStream<Uint8Array>, onLine: (line: any) => void): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let unread = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    const lines = (unread + decoder.decode(value, { stream: !done })).split('\n');
+    unread = lines.pop()!;
+    lines.filter((l) => l.trim()).forEach((l) => onLine(JSON.parse(l)));
+    if (done) return;
+  }
+}
+
 /**
  * Recommendation runner for Discover.
  * 1. Returns the 30-minute client cache when it has this request.
@@ -113,12 +134,14 @@ export interface PipelineResponse {
  * 3. Fewer than 3 live results, a timeout or an error → offline picks from the
  *    app's own catalogue. While that is empty the result can be empty too:
  *    `noBooksYet` and `fallbackReason` say why.
- * `onCandidatesArrived` is called with whatever is shown.
+ * With `onBooks`, a live answer comes in parts: it is called with each group of
+ * books as they are found. The result still holds the whole list. An answer that
+ * is ready at once (from a cache) doesn't call it.
  */
 export async function runRecommendationPipeline(
   userRequest: string,
   avoid: string[] = [],
-  onCandidatesArrived?: (preliminaryRecs: BookRecommendation[]) => void,
+  onBooks?: (books: BookRecommendation[]) => void,
   filters: DiscoverFilters = DEFAULT_FILTERS,
   isNextBatch = false,
   /** Before-mood the query maps to; used only for signed-in readers (Mood Memory). */
@@ -143,9 +166,6 @@ export async function runRecommendationPipeline(
   if (!isNextBatch && !personal) {
     const cached = getCachedPipelineResult(cacheReq, avoid);
     if (cached && Array.isArray(cached.recommendations) && cached.recommendations.length > 0) {
-      if (onCandidatesArrived) {
-        onCandidatesArrived(cached.recommendations);
-      }
       return {
         ...cached,
         cached: true,
@@ -169,9 +189,6 @@ export async function runRecommendationPipeline(
     saveDiscoveredBooks(liveFirst.map((r) => r.book)); // a short list still has to open
     const liveIds = new Set(liveFirst.map((r) => r.book.id));
     const fallbackRecs = [...liveFirst, ...catalogPicks.filter((r) => !liveIds.has(r.book.id))].slice(0, 10);
-    if (onCandidatesArrived && fallbackRecs.length > 0) {
-      onCandidatesArrived(fallbackRecs);
-    }
     return {
       success: fallbackRecs.length > 0,
       needsClarification: false,
@@ -183,6 +200,12 @@ export async function runRecommendationPipeline(
       noBooksYet: noBooksYet && fallbackRecs.length === 0,
     };
   };
+
+  // The API filters too; re-check here so older or cached server responses can't leak through.
+  const matching = (recs: unknown): BookRecommendation[] =>
+    (Array.isArray(recs) ? recs : []).filter((r: BookRecommendation) => r?.book && matchesFilters(r.book, filters));
+  /** Books already passed to `onBooks`. */
+  const arrived: BookRecommendation[] = [];
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), PIPELINE_TIMEOUT_MS);
@@ -203,6 +226,8 @@ export async function runRecommendationPipeline(
         userRequest: req,
         avoid,
         shownBookIds: getShownBookIds(),
+        shownTitles: getShownTitles(),
+        ...(onBooks ? { stream: true } : {}),
         filters,
         ...(personal && headers.Authorization ? { moodContext: { moodBefore } } : {}),
       },
@@ -213,10 +238,21 @@ export async function runRecommendationPipeline(
       throw new Error(`Server returned status ${res.status}`);
     }
 
-    const data = await res.json();
-    // The API filters too; re-check here so older or cached server responses can't leak through.
-    const recommendations: BookRecommendation[] = (Array.isArray(data.recommendations) ? data.recommendations : [])
-      .filter((r: BookRecommendation) => r?.book && matchesFilters(r.book, filters));
+    let data: any;
+    if (onBooks && res.body && res.headers.get('content-type')?.includes('ndjson')) {
+      await readLines(res.body, (line) => {
+        if (line.done) data = line.done;
+        const books = matching(line.books);
+        if (books.length === 0) return;
+        arrived.push(...books);
+        saveDiscoveredBooks(books.map((r) => r.book)); // so that they can be opened straight away
+        onBooks(books);
+      });
+      if (!data) throw new Error('The answer stopped part-way');
+    } else {
+      data = await res.json();
+    }
+    const recommendations = matching(data.recommendations);
 
     // Nothing (or almost nothing) live matched: top up with mood-matched catalogue picks
     // rather than showing an empty or one-book page.
@@ -225,9 +261,6 @@ export async function runRecommendationPipeline(
     }
 
     saveDiscoveredBooks(recommendations.map((r) => r.book));
-    if (onCandidatesArrived) {
-      onCandidatesArrived(recommendations);
-    }
 
     const payload: PipelineResponse = {
       success: true,
@@ -244,6 +277,10 @@ export async function runRecommendationPipeline(
     return payload;
   } catch (err: any) {
     const timedOut = err?.name === 'AbortError';
+    if (arrived.length > 0) {
+      console.warn('Recommendation API stopped part-way, keeping the books that arrived:', err);
+      return { success: true, needsClarification: false, search_queries: [], recommendations: arrived, candidateCount: arrived.length };
+    }
     console.warn(`Recommendation API ${timedOut ? 'timed out' : 'failed'}, showing offline mood picks:`, err);
     return offline(timedOut ? 'timeout' : 'error');
   } finally {

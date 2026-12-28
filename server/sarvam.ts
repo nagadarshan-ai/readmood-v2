@@ -44,6 +44,54 @@ interface Ask {
   temperature?: number;
   /** False for an answer worth asking again for, such as a list with too few items. */
   isComplete?: (answer: any) => boolean;
+  /** Called with each item of the answer's list as soon as Sarvam has written it. A second attempt can repeat items. */
+  onItem?: (item: any) => void;
+}
+
+/** Reads `{"books": [{...}, {...}]}` as it arrives, and calls `onItem` with each finished object in the list. */
+export function listReader(onItem: (item: any) => void): (chunk: string) => void {
+  let inList = false;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let item = '';
+  return (chunk) => {
+    for (const ch of chunk) {
+      if (!inList) {
+        inList = ch === '[';
+        continue;
+      }
+      if (depth > 0) item += ch;
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') inString = true;
+      else if (ch === '{' && depth++ === 0) item = ch;
+      else if (ch === '}' && --depth === 0) onItem(JSON.parse(item));
+    }
+  };
+}
+
+/** The text of a streamed chat answer (server-sent events), passed to `onText` in pieces and returned whole. */
+async function readStream(body: ReadableStream<Uint8Array>, onText: (text: string) => void): Promise<string> {
+  const decoder = new TextDecoder();
+  let content = '';
+  let unread = '';
+  const readLine = (line: string) => {
+    const data = /^data:\s*(\{.*)$/.exec(line.trim())?.[1]; // skips blank lines and "[DONE]"
+    const text = data && JSON.parse(data)?.choices?.[0]?.delta?.content;
+    if (!text) return;
+    content += text;
+    onText(text);
+  };
+  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+    const lines = (unread + decoder.decode(chunk, { stream: true })).split('\n');
+    unread = lines.pop()!;
+    lines.forEach(readLine);
+  }
+  readLine(unread);
+  return content;
 }
 
 /**
@@ -65,7 +113,8 @@ export async function askSarvam(
 }
 
 /** Failures are logged by status only: the prompt holds what the reader typed. */
-async function attempt(prompt: string, { name, schema, temperature }: Ask, timeoutMs: number): Promise<any | null> {
+async function attempt(prompt: string, { name, schema, temperature, onItem }: Ask, timeoutMs: number): Promise<any | null> {
+  const items: any[] = [];
   try {
     const res = await fetch(CHAT_URL, {
       method: 'POST',
@@ -77,6 +126,7 @@ async function attempt(prompt: string, { name, schema, temperature }: Ask, timeo
         reasoning_effort: null, // off: the reader is waiting
         response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
         ...(temperature === undefined ? {} : { temperature }),
+        ...(onItem ? { stream: true } : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -85,12 +135,23 @@ async function attempt(prompt: string, { name, schema, temperature }: Ask, timeo
       if (PAUSE_MS[res.status]) pausedUntil = Date.now() + PAUSE_MS[res.status];
       return null;
     }
-    const content = (await res.json())?.choices?.[0]?.message?.content;
+    const isStream = onItem && res.body && res.headers.get('content-type')?.includes('text/event-stream');
+    const content = isStream
+      ? await readStream(
+          res.body!,
+          listReader((item) => {
+            items.push(item);
+            onItem(item);
+          })
+        )
+      : (await res.json())?.choices?.[0]?.message?.content;
     // Some answers arrive wrapped in a Markdown code fence.
     return JSON.parse(String(content ?? '').replace(/^\s*```(?:json)?|```\s*$/g, ''));
   } catch (err) {
     // A JSON.parse message quotes the answer, so name that case instead of logging it.
     console.error(`[sarvam] ${name}:`, err instanceof SyntaxError ? 'answer was not valid JSON' : errorSummary(err));
+    // Cut off part-way: the items already passed on are the answer.
+    if (items.length > 0) return { [Object.keys((schema as { properties: object }).properties)[0]]: items };
     return null;
   }
 }

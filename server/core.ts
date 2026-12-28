@@ -9,6 +9,9 @@ import { HttpError } from './http.ts';
 import { askSarvam, CHAT_TIMEOUT_MS, isSarvamAvailable, isSarvamConfigured, translateWithSarvam } from './sarvam.ts';
 import { isSameBook } from '../shared/bookMatch.ts';
 import { checkMatches, judge, PRISM_TIMEOUT_MS } from './prism.ts';
+import { inBackground } from './background.ts';
+import { readChipCache, writeChipCache } from './chipCache.ts';
+import { isChipSearch } from '../shared/moodMemory/moods.ts';
 import { getLanguage, Language, languageAskedFor, languageFromCode, LanguageName } from '../shared/languages.ts';
 import { CATALOG_BOOKS } from '../src/api/catalog.ts';
 import {
@@ -317,12 +320,21 @@ interface Search {
   reasonsIn: string;
   /** Epoch ms by which the answer has to be ready. */
   deadline: number;
+  /** Titles the reader has already been shown for this mood. */
+  shownTitles: string[];
   /** Titles Sarvam has already named for this search, so that a second request brings new ones. */
   named: string[];
 }
 
-/** Sarvam's picks for a mood. Throws when Sarvam fails. `more` asks for a few extra books, in English searches only. */
-async function askForPicks({ mood, avoid, shownBookIds, filters, language, reasonsIn, deadline, named }: Search, more?: { timeoutMs: number }): Promise<BookPick[]> {
+/**
+ * Sarvam's picks for a mood. Throws when Sarvam fails. `more` asks for a few extra books, in English searches only.
+ * With `onPick`, each pick is also passed on as soon as Sarvam has written it.
+ */
+async function askForPicks(
+  { mood, avoid, shownTitles, filters, language, reasonsIn, deadline, named }: Search,
+  more?: { timeoutMs: number },
+  onPick?: (pick: BookPick) => void
+): Promise<BookPick[]> {
   const wanted = language
     ? `Pick up to 12 real, published books that match this exact mood and emotional intent and can be read in ${language.name}.
 Prefer books first written in ${language.name}; well-known translations into ${language.name} are fine too.
@@ -335,12 +347,21 @@ Give the exact book title, the author's name, and the reason.`;
   const prompt = `You are an expert literary curator.
 Reader's requested mood: "${mood}"
 Excluded topics or genres: ${avoid.join(', ') || 'none'}
-Previously shown book titles to avoid repeating: ${shownBookIds.slice(-20).join(', ') || 'none'}
+Previously shown book titles to avoid repeating: ${shownTitles.join('; ') || 'none'}
 Hard requirements for every book: ${describeFiltersForPrompt(filters) || 'none'}
 
 ${wanted}
 The reason is one concise sentence in ${reasonsIn} explaining how the book fits this specific mood. Describe the book as it really is: say only what you know to be true of it, and leave out a book that doesn't suit the mood.
 Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin": "...", "author": "...", "authorLatin": "..."' : '"author": "..."'}, "reason": "..."}]}`;
+
+  const asPick = (item: any): BookPick => ({
+    title: String(item?.title || '').trim(),
+    author: String(item?.author || '').trim(),
+    reason: String(item?.reason || buildToneReason(undefined, mood)).trim(),
+    titleLatin: String(item?.titleLatin || '').trim() || undefined,
+    authorLatin: String(item?.authorLatin || '').trim() || undefined,
+  });
+  const isUsable = (pick: BookPick) => Boolean(pick.title && pick.author);
 
   const answer = await askSarvam(prompt, {
     name: 'book_picks',
@@ -348,18 +369,11 @@ Return ONLY compact JSON: {"books": [{"title": "...", ${language ? '"titleLatin"
     timeoutMs: more?.timeoutMs ?? chatTimeout(deadline),
     // A small literature can honestly give a short list; anything else is worth asking again.
     isComplete: ({ books }) => Array.isArray(books) && (Boolean(language || more) || books.length >= 6),
+    onItem: onPick && ((item) => isUsable(asPick(item)) && onPick(asPick(item))),
   });
   const books = answer?.books;
   if (Array.isArray(books)) {
-    const picks = books
-      .map((item: any) => ({
-        title: String(item?.title || '').trim(),
-        author: String(item?.author || '').trim(),
-        reason: String(item?.reason || buildToneReason(undefined, mood)).trim(),
-        titleLatin: String(item?.titleLatin || '').trim() || undefined,
-        authorLatin: String(item?.authorLatin || '').trim() || undefined,
-      }))
-      .filter((pick) => pick.title && pick.author);
+    const picks = books.map(asPick).filter(isUsable);
     if (language || picks.length > 0) return picks.slice(0, 12); // a few good picks beat an error
   }
   throw picksUnavailable();
@@ -493,33 +507,46 @@ async function firstMatch(...lookups: (() => Promise<any | null>)[]): Promise<an
   return null;
 }
 
-/** Sarvam's own picks that a catalogue confirms. */
-async function checkedPicks(search: Search, more?: { timeoutMs: number }): Promise<any[]> {
-  const picks = await askForPicks(search, more);
-  search.named.push(...picks.map((pick) => pick.title));
+/** Sarvam's own picks that a catalogue confirms. With `onFound`, each is also passed on as soon as it is confirmed. */
+async function checkedPicks(search: Search, more?: { timeoutMs: number }, onFound?: (rec: any) => void): Promise<any[]> {
   const { language, filters, deadline } = search;
-  const listed = language
-    ? Array.from({ length: Math.ceil(picks.length / PICKS_PER_REQUEST) }, (_, i) =>
-        docsForPicks(picks.slice(i * PICKS_PER_REQUEST, (i + 1) * PICKS_PER_REQUEST), language, deadline)
-      )
-    : [];
-  listed.forEach((docs) => docs.catch(() => {})); // each pick reports it below
-  const checks = await Promise.allSettled(
-    picks.map((pick, i) => {
+  const checks: Promise<any | null>[] = [];
+  const check = (picks: BookPick[]) => {
+    const listed = language && docsForPicks(picks, language, deadline);
+    listed?.catch(() => {}); // each pick reports it below
+    for (const pick of picks) {
       const inGoogle = async () => {
         const book = await findInGoogleBooks(pick, search);
         return book && recommendation(book, 'Strong match', pick.reason);
       };
       const inOpenLibraryToo = async () => {
-        const book = language ? matchDoc(pick, await listed[Math.floor(i / PICKS_PER_REQUEST)], filters, language) : await findInOpenLibrary(pick, search);
+        const book = language ? matchDoc(pick, await listed!, filters, language) : await findInOpenLibrary(pick, search);
         return book && recommendation(book, 'Good match', pick.reason);
       };
-      // Open Library has far more Indian-language books and answers for all the picks at once.
-      return language ? firstMatch(inOpenLibraryToo, inGoogle) : firstMatch(inGoogle, inOpenLibraryToo);
-    })
-  );
-  const found = checks.flatMap((c) => (c.status === 'fulfilled' && c.value ? [c.value] : []));
-  if (found.length === 0 && checks.some((c) => c.status === 'rejected')) throw catalogueUnavailable();
+      // Open Library has far more Indian-language books and answers for several picks at once.
+      const found = language ? firstMatch(inOpenLibraryToo, inGoogle) : firstMatch(inGoogle, inOpenLibraryToo);
+      found.then((rec) => rec && onFound?.(rec)).catch(() => {}); // settled below
+      checks.push(found);
+    }
+  };
+
+  // Each pick is looked up as it comes, in a group of its own size.
+  const groupSize = language ? PICKS_PER_REQUEST : 1;
+  const named = new Set<string>();
+  const waiting: BookPick[] = [];
+  const add = (pick: BookPick) => {
+    if (named.has(pick.title)) return;
+    named.add(pick.title);
+    waiting.push(pick);
+    if (waiting.length === groupSize) check(waiting.splice(0));
+  };
+  (await askForPicks(search, more, onFound && add)).forEach(add);
+  if (waiting.length > 0) check(waiting);
+  search.named.push(...named);
+
+  const settled = await Promise.allSettled(checks);
+  const found = settled.flatMap((c) => (c.status === 'fulfilled' && c.value ? [c.value] : []));
+  if (found.length === 0 && settled.some((c) => c.status === 'rejected')) throw catalogueUnavailable();
   return found;
 }
 
@@ -746,12 +773,14 @@ function newBooks(found: any[], have: any[], shownBookIds: string[]): any[] {
 /** Under the 25 s the browser waits (src/api/pipeline.ts). */
 const ANSWER_MS = 23_500;
 
+const MAX_BOOKS = 12;
+
 export async function pickAndVerify12Books(
   userRequest: string,
   avoid: string[] = [],
   shownBookIds: string[] = [],
   filters: DiscoverFilters = DEFAULT_FILTERS,
-  { localReasons = true, prism }: PickOptions = {}
+  { localReasons = true, prism, shownTitles = [], onBooks }: PickOptions = {}
 ): Promise<any[]> {
   if (!isSarvamConfigured()) return [];
   if (!isSarvamAvailable()) throw picksUnavailable();
@@ -769,6 +798,7 @@ export async function pickAndVerify12Books(
     mood,
     avoid,
     shownBookIds,
+    shownTitles,
     filters: language ? { ...filters, language: language.name } : filters,
     language,
     reasonsIn: localReasons && language?.chat ? `${language.name}, in its own script` : 'English',
@@ -776,21 +806,47 @@ export async function pickAndVerify12Books(
     named: [],
   };
 
+  const seen: any[] = []; // every book found, with those Prism removes, so that none comes back
+  const finished: Promise<any[]>[] = []; // the books to show, in order
+  let count = 0;
+  /** Checks a group of found books, and passes on those to show. */
+  const take = async (found: any[]) => {
+    const fresh = newBooks(found, seen, shownBookIds);
+    seen.push(...fresh);
+    const fitting = prism && fresh.length > 0 ? await withCheckedMatches(fresh, search, prism) : fresh;
+    const recs = fitting.slice(0, MAX_BOOKS - count);
+    count += recs.length;
+    if (recs.length === 0) return;
+    // Not awaited, so that a translation doesn't hold up the next books.
+    const ready = localReasons ? localizeReasons(recs, deadline) : Promise.resolve(recs);
+    finished.push(ready);
+    if (onBooks) void ready.then(onBooks);
+  };
+
+  // While one group is being checked, the books found meanwhile form the next.
+  const inbox: any[] = [];
+  let working: Promise<void> | undefined;
+  const takeSoon = (recs: any[]) => {
+    inbox.push(...recs);
+    working ??= (async () => {
+      while (inbox.length > 0) await take(inbox.splice(0));
+      working = undefined;
+    })();
+  };
+  const onFound = onBooks && ((rec: any) => takeSoon([rec]));
+
   // Either way of finding books can fail on its own; only both failing is an error.
-  const lists = await Promise.allSettled([checkedPicks(search), ...(language ? [picksFromShelf(search, language)] : [])]);
+  const fromShelf = language && picksFromShelf(search, language);
+  if (onBooks) fromShelf?.then(takeSoon).catch(() => {}); // settled below
+  const lists = await Promise.allSettled([checkedPicks(search, undefined, onFound), ...(fromShelf ? [fromShelf] : [])]);
   const found = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []));
   const failure = lists.find((l) => l.status === 'rejected');
   if (found.length === 0 && failure) throw failure.reason;
 
-  const results = newBooks(found, [], shownBookIds);
-  let recs = prism ? await withCheckedMatches(results, search, prism) : results;
-  if (prism === 'act' && !language && recs.length < ENOUGH_BOOKS) {
-    const more = newBooks(await moreBooks(search), results, shownBookIds);
-    recs = [...recs, ...(await withCheckedMatches(more, search, prism))];
-  }
-  recs = recs.slice(0, 12);
-
-  return localReasons ? localizeReasons(recs, deadline) : recs;
+  await working;
+  await take(found); // all of them, or with onBooks none that is new
+  if (prism === 'act' && !language && count < ENOUGH_BOOKS) await take(await moreBooks(search));
+  return (await Promise.all(finished)).flat();
 }
 
 // ----------------------------------------------------
@@ -856,6 +912,10 @@ export interface PickOptions {
   prism?: PrismMode;
   /** Write the reasons in the filter's language. Off for gifts, which don't show them. */
   localReasons?: boolean;
+  /** Titles of the books in `shownBookIds`, so that Sarvam can name others. */
+  shownTitles?: string[];
+  /** Called with books as soon as they are ready, before the whole answer is. */
+  onBooks?: (recs: any[]) => void;
 }
 
 export interface PipelinePayload {
@@ -870,6 +930,8 @@ export interface PipelinePayload {
   cached?: boolean;
 }
 
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** Sarvam 105B picks books for the mood; only those Google Books or Open Library lists are returned. */
 export async function getPipelineRecommendations(
   userRequest: string,
@@ -878,14 +940,26 @@ export async function getPipelineRecommendations(
   filters: DiscoverFilters = DEFAULT_FILTERS,
   options: PickOptions = {}
 ): Promise<PipelinePayload> {
+  // A list for a reader who has seen some books already is theirs alone.
+  const isShared = shownBookIds.length === 0;
+  if (isShared && options.prism === 'act' && isChipSearch(userRequest)) return chipRecommendations(userRequest, avoid, filters, options);
+
   const cacheKey = `${userRequest.trim().toLowerCase()}__avoid_${[...avoid].sort().join(',')}__f_${filtersKey(filters)}${options.localReasons === false ? '__en' : ''}${options.prism ? `__prism_${options.prism}` : ''}`;
-  const cached = pipelineCache.get(cacheKey);
+  const cached = isShared && pipelineCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return { ...cached.data, cached: true };
   }
 
+  const payload = await search(userRequest, avoid, shownBookIds, filters, options);
+  if (isShared && payload.recommendations.length > 0) {
+    pipelineCache.set(cacheKey, { data: payload, timestamp: Date.now() });
+  }
+  return payload;
+}
+
+async function search(userRequest: string, avoid: string[], shownBookIds: string[], filters: DiscoverFilters, options: PickOptions): Promise<PipelinePayload> {
   const recommendations = await pickAndVerify12Books(userRequest, avoid, shownBookIds, filters, options);
-  const payload: PipelinePayload = {
+  return {
     success: true,
     needsClarification: false,
     recommendations,
@@ -893,9 +967,50 @@ export async function getPipelineRecommendations(
     noBooksYet: hasNoBooksYet(),
     language: searchLanguage(userRequest, filters),
   };
+}
 
-  if (recommendations.length > 0) {
-    pipelineCache.set(cacheKey, { data: payload, timestamp: Date.now() });
+const refreshing = new Set<string>();
+
+/**
+ * A mood chip's books: the same list for every reader, from the shared cache
+ * (chipCache.ts), without the books this reader said don't fit. A list that is
+ * getting old is shown at once and replaced after the response.
+ */
+async function chipRecommendations(chip: string, avoid: string[], filters: DiscoverFilters, options: PickOptions): Promise<PipelinePayload> {
+  const wanted = (recs: any[]) => recs.filter((rec) => !avoid.some((title) => sameText(title, rec.book.title)));
+  const forReader = (payload: PipelinePayload): PipelinePayload => {
+    const recommendations = wanted(payload.recommendations);
+    return { ...payload, recommendations, candidateCount: recommendations.length };
+  };
+  const key = `${chip.trim().toLowerCase()}|${filtersKey(filters)}`;
+  const run = async (onBooks?: PickOptions['onBooks']) => {
+    const payload = await search(chip, [], [], filters, { ...options, onBooks });
+    if (payload.recommendations.length > 0) pipelineCache.set(key, { data: payload, timestamp: Date.now() });
+    // A short list may only mean that a book catalogue was having trouble.
+    if (payload.recommendations.length >= ENOUGH_BOOKS) inBackground(writeChipCache(key, payload));
+    return payload;
+  };
+
+  const local = pipelineCache.get(key);
+  if (local && Date.now() - local.timestamp < CACHE_TTL_MS) return { ...forReader(local.data), cached: true };
+
+  const saved = await readChipCache<PipelinePayload>(key);
+  if (saved) {
+    if (saved.isFresh) pipelineCache.set(key, { data: saved.data, timestamp: Date.now() });
+    else if (!refreshing.has(key)) {
+      refreshing.add(key);
+      inBackground(run().catch(() => {}).finally(() => refreshing.delete(key))); // the old list will do until then
+    }
+    return { ...forReader(saved.data), cached: true };
   }
-  return payload;
+  const { onBooks } = options;
+  return forReader(
+    await run(
+      onBooks &&
+        ((recs) => {
+          const left = wanted(recs);
+          if (left.length > 0) onBooks(left);
+        })
+    )
+  );
 }

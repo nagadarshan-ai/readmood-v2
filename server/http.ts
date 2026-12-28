@@ -22,6 +22,9 @@ export interface HttpResponse {
   json(body: unknown): unknown;
   send(body: unknown): unknown;
   setHeader(name: string, value: string): unknown;
+  /** Node's own stream methods, for answers sent in parts. */
+  write?(chunk: string): unknown;
+  end?(): unknown;
 }
 
 export type HttpHandler = (req: HttpRequest, res: HttpResponse) => Promise<unknown> | unknown;

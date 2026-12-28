@@ -116,7 +116,8 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Desktop Left Rail (>= 768px) */}
       <aside
         aria-label="Desktop Navigation"
-        className="hidden md:flex flex-col justify-between w-64 lg:w-72 shrink-0 border-r border-[var(--color-line)] bg-[var(--color-card)] min-h-screen p-6 sticky top-0"
+        // As tall as the window, so it stays put while the page scrolls. It scrolls only in a window too short for the menu.
+        className="hidden md:flex flex-col justify-between w-64 lg:w-72 shrink-0 border-r border-[var(--color-line)] bg-[var(--color-card)] h-dvh overflow-y-auto p-6 sticky top-0"
       >
         <div>
           {/* Logo */}

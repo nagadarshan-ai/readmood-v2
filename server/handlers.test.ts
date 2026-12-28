@@ -151,3 +151,47 @@ describe('POST /api/recommendations/pipeline — input and limits', () => {
   });
 });
 
+
+describe('POST /api/recommendations/pipeline, in parts', () => {
+  async function callStream(search: (onBooks: (recs: any[]) => void) => Promise<unknown>, body = {}, headers = {}) {
+    const core = await import('./core.ts');
+    (core.getPipelineRecommendations as any).mockImplementationOnce((...args: any[]) => search(args[4].onBooks));
+    const out = { status: 0, json: undefined as any, lines: [] as any[], ended: false };
+    const res = {
+      status: (code: number) => ((out.status = code), res),
+      json: (b: unknown) => (out.json = b),
+      setHeader() {},
+      write: (line: string) => out.lines.push(JSON.parse(line)),
+      end: () => (out.ended = true),
+    };
+    await pipelineHandler({ method: 'POST', body: { userRequest: 'calm', stream: true, ...body }, headers: { 'x-forwarded-for': '203.0.113.9', ...headers } }, res);
+    return out;
+  }
+
+  it('sends each group and then the whole list, with Mood Memory notes in both', async () => {
+    verifyRequestUid.mockResolvedValue('alice');
+    loadServerMoodLifts.mockImplementation(() => new Promise((ok) => setTimeout(() => ok([KANNADA_LIFT]), 20))); // slower than the books
+    const out = await callStream(
+      async (onBooks) => (onBooks([recs()[0]]), onBooks([recs()[2]]), sharedPayload),
+      { moodContext: { moodBefore: 'stressed' } },
+      { authorization: 'Bearer t' }
+    );
+    expect(out.lines.map((l) => Object.keys(l)[0])).toEqual(['books', 'books', 'done']);
+    expect(out.lines[1].books[0].moodMemoryNote).toContain('Kannada');
+    expect(out.lines[2].done.recommendations.map((r: any) => r.book.id)).toEqual(['k', 'a', 'b']);
+    expect(out).toMatchObject({ status: 200, ended: true, json: undefined });
+  });
+
+  it('an answer that is ready at once, or an error before the first book, is plain JSON with its own status', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await callStream(async () => sharedPayload)).toMatchObject({ status: 200, lines: [], json: { candidateCount: 3 } });
+    expect(await callStream(async () => Promise.reject(new Error('secret')))).toMatchObject({ status: 500, lines: [] });
+  });
+
+  it('an error after the first book says so and ends the answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await callStream(async (onBooks) => (onBooks([recs()[0]]), Promise.reject(new Error('secret'))));
+    expect(out.lines.at(-1)).toEqual({ failed: true });
+    expect(out.ended).toBe(true);
+  });
+});

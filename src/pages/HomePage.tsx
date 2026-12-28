@@ -20,7 +20,7 @@ import { readCache, removeCache, writeCache } from '../api/readerCache';
 import { DISCOVER_SETTINGS_EVENT } from '../api/readerSync';
 import { chipSearch, DISCOVER_CHIPS, moodFromDiscoverQuery } from '../../shared/moodMemory/moods.ts';
 import { readHistory } from '../api/homeRows';
-import { rankForReader } from '../../shared/taste.ts';
+import { canShowEarly, keepInPlace, rankForReader } from '../../shared/taste.ts';
 import { trackMoodSearch, trackResults } from '../api/analytics';
 import {
   DEFAULT_FILTERS,
@@ -57,6 +57,9 @@ const SOFT_MOOD_CHIPS = DISCOVER_CHIPS.map((c) => c.label);
 /** Fewer results than this in an Indian language get a note saying why. */
 const FEW_BOOKS = 5;
 
+/** Books shown at first, and added by each "Show me more". */
+const PAGE = 5;
+
 const DEFAULT_MOOD = 'Happy and curious';
 
 interface DiscoverSessionState {
@@ -66,7 +69,15 @@ interface DiscoverSessionState {
   visibleCount: number;
   /** The list was ordered with the reader's taste profile. */
   sortedForReader?: boolean;
+  /** The last search for more brought nothing new. */
+  noMoreBooks?: boolean;
 }
+
+/** The newest search. Outside the page, because a search goes on while the reader looks at a book. */
+let latestSearch = 0;
+let isSearchRunning = false;
+/** Fired on window when a search that outlived its page has saved its books. */
+const SEARCH_FINISHED = 'readmood:search-finished';
 
 // The current Discover results, for this tab and this account only (sessionStorage,
 // readmood:<uid>:discoverSession), so switching accounts never shows the last one's.
@@ -89,6 +100,18 @@ type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'no-books' | 'error';
 const loadSavedFilters = loadDiscoverFilters;
 const saveFilters = saveDiscoverFilters;
 
+const PlaceholderCard = () => (
+  <div className="rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-5 animate-pulse flex flex-col sm:flex-row gap-5">
+    <div className="w-[105px] h-[155px] bg-[var(--color-line)]/40 rounded-[6px] shrink-0" />
+    <div className="flex-1 space-y-3 py-1.5">
+      <div className="w-1/4 h-3.5 bg-[var(--color-line)]/40 rounded" />
+      <div className="w-1/2 h-5 bg-[var(--color-line)]/50 rounded" />
+      <div className="w-full h-10 bg-[var(--color-line)]/25 rounded" />
+      <div className="w-3/4 h-7 bg-[var(--color-line)]/30 rounded" />
+    </div>
+  </div>
+);
+
 export const HomePage: React.FC<HomePageProps> = ({
   onSelectBook,
   onAddToShelf,
@@ -104,12 +127,16 @@ export const HomePage: React.FC<HomePageProps> = ({
     initialQuery ? [] : savedSession?.recommendations || []
   );
   const [visibleCount, setVisibleCount] = useState<number>(
-    initialQuery ? 5 : savedSession?.visibleCount || 5
+    initialQuery ? PAGE : savedSession?.visibleCount || PAGE
   );
   const [status, setStatus] = useState<Status>(
     initialQuery ? 'loading' : savedSession ? 'ready' : 'idle'
   );
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  /** Some books are on the page and others are still being found. */
+  const [isStreaming, setIsStreaming] = useState(() => !initialQuery && Boolean(savedSession) && isSearchRunning);
+  const [noMoreBooks, setNoMoreBooks] = useState(!initialQuery && Boolean(savedSession?.noMoreBooks));
+  const [moreFailed, setMoreFailed] = useState(false);
   const [isOfflinePicks, setIsOfflinePicks] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<'error' | 'timeout' | 'empty' | undefined>();
   const [lastQuery, setLastQuery] = useState<string>(
@@ -127,8 +154,24 @@ export const HomePage: React.FC<HomePageProps> = ({
     window.addEventListener(DISCOVER_SETTINGS_EVENT, onRemote);
     return () => window.removeEventListener(DISCOVER_SETTINGS_EVENT, onRemote);
   }, []);
+
+  // Back from a book while the search was still running: show the rest once it is done.
+  useEffect(() => {
+    if (!isStreaming) return;
+    const onFinished = () => {
+      const saved = loadSessionDiscover();
+      if (saved) {
+        setRecommendations(saved.recommendations);
+        setVisibleCount(saved.visibleCount);
+        setSortedForReader(Boolean(saved.sortedForReader));
+        setNoMoreBooks(Boolean(saved.noMoreBooks));
+      }
+      setIsStreaming(false);
+    };
+    window.addEventListener(SEARCH_FINISHED, onFinished);
+    return () => window.removeEventListener(SEARCH_FINISHED, onFinished);
+  }, []);
   const [recentMoods, setRecentMoods] = useState<RecentMood[]>([]);
-  const requestIdRef = useRef(0);
   const resultsRef = useRef<HTMLElement>(null);
   // Spoken moods land in the box, after anything already typed, for the reader to check before searching.
   const voice = useVoiceInput((text) => setPrompt((prev) => clipText(`${prev.trim()} ${text}`, MOOD_REQUEST_MAX)));
@@ -151,7 +194,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const fetchRecommendations = async (targetMood: string, isNextBatch = false, record = false) => {
     voice.cancel(); // a mood chip or filter picked while speaking wins
     const cleanMood = targetMood.trim() || DEFAULT_MOOD;
-    const requestId = ++requestIdRef.current;
+    const requestId = ++latestSearch;
+    isSearchRunning = true;
     const activeFilters = filtersRef.current;
     setLastQuery(cleanMood);
 
@@ -165,25 +209,51 @@ export const HomePage: React.FC<HomePageProps> = ({
     const tracked = record && !isNextBatch && isSignedIn;
     if (tracked) trackMoodSearch(moodFromDiscoverQuery(cleanMood), activeFilters.language);
 
+    setIsLoadingMore(isNextBatch);
     if (!isNextBatch) {
       clearShownBookIds();
       setStatus('loading');
+      setNoMoreBooks(false);
       // On a phone the results start below the screen, so a tapped mood would seem to do nothing.
       if (record) {
         const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
       }
     } else {
-      setIsLoadingMore(true);
+      markBooksAsShown(recommendations.map((r) => r.book.id)); // all of them, also after a reload
     }
+    setIsStreaming(false);
+    setMoreFailed(false);
+
+    const { profile } = readHistory();
+    const before = isNextBatch ? recommendations : [];
+    const pageEnd = before.length + PAGE;
+    const save = (list: BookRecommendation[], extra: Partial<DiscoverSessionState> = {}) =>
+      saveSessionDiscover({ prompt: cleanMood, lastQuery: cleanMood, recommendations: list, visibleCount: Math.min(pageEnd, list.length), ...extra });
+
+    // Books go on the page as they are found and then stay where they are. The rest are ordered once all are in.
+    let onPage = before;
+    const showEarly = (books: BookRecommendation[]) => {
+      if (requestId !== latestSearch) return;
+      const next = keepInPlace(onPage, [...onPage, ...rankForReader(books, profile).recommendations.filter((r) => canShowEarly(r.book, profile))]).slice(0, pageEnd);
+      if (next.length === onPage.length) return;
+      onPage = next;
+      setRecommendations(next);
+      setVisibleCount(pageEnd);
+      setSortedForReader(false);
+      setIsOfflinePicks(false);
+      setIsStreaming(true);
+      setStatus('ready');
+      save(next);
+    };
 
     try {
       const avoids = getAvoidListFromFeedback();
-      const res = await runRecommendationPipeline(cleanMood, avoids, undefined, activeFilters, isNextBatch, moodBefore);
+      const res = await runRecommendationPipeline(cleanMood, avoids, showEarly, activeFilters, isNextBatch, moodBefore);
       // Ignore responses for searches the user has already replaced.
-      if (requestId !== requestIdRef.current) return;
+      if (requestId !== latestSearch) return;
 
-      const { recommendations: recs, personal } = rankForReader(res?.recommendations || [], readHistory().profile);
+      const { recommendations: recs, personal } = rankForReader(res?.recommendations || [], profile);
       // A "miss": nothing live matched and we fell back to (or had nothing but) catalogue picks.
       if (tracked) trackResults(recs.length > 0 && res?.fallbackReason !== 'empty', cleanMood);
       if (!isNextBatch) {
@@ -192,39 +262,26 @@ export const HomePage: React.FC<HomePageProps> = ({
         setLanguageAsked(res?.language);
       }
 
-      if (recs.length > 0) {
-        if (!isNextBatch) {
-          setRecommendations(recs);
-          setSortedForReader(personal);
-          setVisibleCount(5);
-          markBooksAsShown(recs.slice(0, 5).map((r) => r.book.id));
-          saveSessionDiscover({
-            prompt: targetMood.trim() || DEFAULT_MOOD,
-            lastQuery: cleanMood,
-            recommendations: recs,
-            visibleCount: 5,
-            sortedForReader: personal,
-          });
-        } else {
-          setRecommendations((prev) => {
-            const existingIds = new Set(prev.map((r) => r.book.id));
-            const newBooks = recs.filter((r) => !existingIds.has(r.book.id));
-            const combined = [...prev, ...newBooks];
-            const nextCount = Math.min(prev.length + 5, combined.length);
-            markBooksAsShown(combined.slice(0, nextCount).map((r) => r.book.id));
-            saveSessionDiscover({
-              prompt: targetMood.trim() || DEFAULT_MOOD,
-              lastQuery: cleanMood,
-              recommendations: combined,
-              visibleCount: nextCount,
-              sortedForReader: personal,
-            });
-            return combined;
-          });
-          setVisibleCount((prev) => prev + 5);
-        }
+      const list = keepInPlace(onPage, recs);
+      const foundNew = list.length > before.length;
+      if (foundNew) {
+        // Too few live books to fill a page, or a short list in one language: another search would find the same.
+        const isLast = res?.fallbackReason === 'empty' || Boolean(res?.language && list.length < FEW_BOOKS);
+        setRecommendations(list);
+        setVisibleCount(pageEnd);
+        setSortedForReader(personal);
+        setNoMoreBooks(isLast);
+        markBooksAsShown(list.slice(0, pageEnd).map((r) => r.book.id));
+        save(list, { sortedForReader: personal, noMoreBooks: isLast });
         setStatus('ready');
-      } else if (!isNextBatch) {
+      } else if (isNextBatch) {
+        if (res?.fallbackReason === 'error' || res?.fallbackReason === 'timeout') {
+          setMoreFailed(true);
+        } else {
+          setNoMoreBooks(true);
+          save(before, { visibleCount: before.length, sortedForReader, noMoreBooks: true });
+        }
+      } else {
         setRecommendations([]);
         saveSessionDiscover(null);
         const failed = res?.fallbackReason === 'error' || res?.fallbackReason === 'timeout';
@@ -232,12 +289,16 @@ export const HomePage: React.FC<HomePageProps> = ({
       }
     } catch (err) {
       console.error('Discover failed to load recommendations:', err);
-      if (requestId === requestIdRef.current && !isNextBatch) {
-        setStatus('error');
+      if (requestId === latestSearch) {
+        if (isNextBatch) setMoreFailed(true);
+        else setStatus('error');
       }
     } finally {
-      if (requestId === requestIdRef.current) {
+      if (requestId === latestSearch) {
+        isSearchRunning = false;
         setIsLoadingMore(false);
+        setIsStreaming(false);
+        window.dispatchEvent(new Event(SEARCH_FINISHED));
       }
     }
   };
@@ -291,6 +352,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   const handleClear = () => {
     voice.cancel();
     setPrompt('');
+    latestSearch++; // a search still running must not bring its books back
+    isSearchRunning = false;
+    setIsLoadingMore(false);
+    setIsStreaming(false);
     clearShownBookIds();
     setRecommendations([]);
     saveSessionDiscover(null);
@@ -299,7 +364,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const handleShowMeMore = () => {
     if (visibleCount < recommendations.length) {
-      const nextCount = Math.min(visibleCount + 5, recommendations.length);
+      const nextCount = Math.min(visibleCount + PAGE, recommendations.length);
       setVisibleCount(nextCount);
       markBooksAsShown(recommendations.slice(0, nextCount).map((r) => r.book.id));
     } else {
@@ -331,18 +396,22 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   // Say so when a language gives a short list, rather than padding it with books in another one.
   const shortListNote =
-    languageAsked && !isOfflinePicks && recommendations.length < FEW_BOOKS
+    languageAsked && !isOfflinePicks && !isStreaming && recommendations.length < FEW_BOOKS
       ? `We found only ${recommendations.length} ${languageAsked} ${recommendations.length === 1 ? 'book' : 'books'} for this mood. We show a book only when a real book catalogue lists it, and catalogues list fewer books in some languages.`
       : null;
 
   const visibleRecommendations = recommendations.slice(0, visibleCount);
   const isLoading = status === 'loading';
+  const isAllShown = visibleCount >= recommendations.length;
+  const canShowMore = isLoadingMore || (!isStreaming && (!isAllShown || (!noMoreBooks && !isOfflinePicks)));
 
   const statusMessage =
     status === 'idle'
       ? 'Describe what you are in the mood for and click Discover.'
       : status === 'loading'
       ? `Finding books for “${lastQuery}”…`
+      : isStreaming || isLoadingMore
+      ? `Finding more books for “${lastQuery}”…`
       : status === 'ready'
       ? `Showing ${visibleRecommendations.length} ${visibleRecommendations.length === 1 ? 'book' : 'books'} for “${lastQuery}”${isOfflinePicks ? ' (offline picks)' : ''}.`
       : status === 'empty'
@@ -644,7 +713,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       )}
 
       {/* 4. Results area: idle, loading, error, empty or book cards */}
-      <section ref={resultsRef} className="space-y-6 pt-2 scroll-mt-20" aria-label="Recommendations" aria-busy={isLoading}>
+      <section ref={resultsRef} className="space-y-6 pt-2 scroll-mt-20" aria-label="Recommendations" aria-busy={isLoading || isStreaming}>
         {status === 'idle' ? (
           <PersonalRows onSelectBook={onSelectBook} onAddToShelf={onAddToShelf} isSignedIn={isSignedIn}>
             <WelcomeGuide isSignedIn={isSignedIn} onCreateAccount={onCreateAccount} />
@@ -652,21 +721,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         ) : isLoading ? (
           <div className="space-y-4" aria-hidden="true">
             <p className="text-center text-sm text-[var(--color-muted)]">
-              Finding books for “{lastQuery}”… This usually takes about 10 seconds.
+              Finding books for “{lastQuery}”… The first ones usually appear within a few seconds.
             </p>
             {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="rounded-[12px] bg-[var(--color-card)] border border-[var(--color-line)] p-5 animate-pulse flex flex-col sm:flex-row gap-5"
-              >
-                <div className="w-[105px] h-[155px] bg-[var(--color-line)]/40 rounded-[6px] shrink-0" />
-                <div className="flex-1 space-y-3 py-1.5">
-                  <div className="w-1/4 h-3.5 bg-[var(--color-line)]/40 rounded" />
-                  <div className="w-1/2 h-5 bg-[var(--color-line)]/50 rounded" />
-                  <div className="w-full h-10 bg-[var(--color-line)]/25 rounded" />
-                  <div className="w-3/4 h-7 bg-[var(--color-line)]/30 rounded" />
-                </div>
-              </div>
+              <PlaceholderCard key={i} />
             ))}
           </div>
         ) : status === 'error' ? (
@@ -738,7 +796,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             )}
 
-            {sortedForReader && <p className="text-xs text-[var(--color-muted)] px-1">Sorted by your mood, your taste and a little variety.</p>}
+            {sortedForReader && <p className="text-xs text-[var(--color-muted)] px-1">Picked with your mood, your taste and a little variety in mind.</p>}
 
             {shortListNote && <p className="text-xs text-[var(--color-muted)] px-1">{shortListNote}</p>}
 
@@ -759,8 +817,27 @@ export const HomePage: React.FC<HomePageProps> = ({
               />
             ))}
 
-            {/* 5. One "Show me more" button */}
-            {recommendations.length > 0 && (
+            {isStreaming && !isLoadingMore && (
+              <div className="space-y-4" aria-hidden="true">
+                {visibleRecommendations.length < PAGE && <PlaceholderCard />}
+                <p className="text-center text-sm text-[var(--color-muted)]">Finding more books…</p>
+              </div>
+            )}
+
+            {moreFailed && (
+              <p role="alert" className="text-center text-sm text-[var(--color-muted)]">
+                We couldn’t look for more books just now. Please try again.
+              </p>
+            )}
+
+            {noMoreBooks && isAllShown && !shortListNote && !isStreaming && !isLoadingMore && (
+              <p className="pt-4 text-center text-sm text-[var(--color-muted)]">
+                That’s every book we found for this mood. Describe it another way to see others.
+              </p>
+            )}
+
+            {/* 5. One "Show me more" button, while there may be more */}
+            {recommendations.length > 0 && canShowMore && (
               <div className="pt-6 pb-2 flex justify-center">
                 <Button
                   type="button"
