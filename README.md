@@ -103,6 +103,10 @@ Before a search, Discover shows up to three rows (`shared/homeRows.ts`, `src/api
 
 Each row is an ordinary search, run one at a time and kept on the device for a day. A new reader sees how ReadMood works and a short hint instead, and a visitor also sees what an account adds and common questions (`src/components/WelcomeGuide.tsx`).
 
+### Reminder about an unfinished book
+
+When a book on Currently Reading hasn't been read for 7 days, Discover shows a signed-in reader one card about it: the page they stopped at, their note, and **Log reading** (`src/utils/unfinished.ts`). **Not now** hides reminders for 7 days, and **Stop reminding me** turns them off for that book. The choice is stored on the shelf item (`remindFrom`). It shows only inside ReadMood; no email or notification is sent.
+
 ### Step 7: Show the results
 
 If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.

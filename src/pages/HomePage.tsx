@@ -33,6 +33,7 @@ import {
 } from '../../shared/filters.ts';
 import { Button } from '../components/Button';
 import { BookCard } from '../components/BookCard';
+import { UnfinishedReminder } from '../components/UnfinishedReminder';
 import { PersonalRows } from '../components/PersonalRows';
 import { QuoteCarousel } from '../components/QuoteCarousel';
 import { HomeVideo, WatchVideoButton } from '../components/HomeVideo';
@@ -50,6 +51,8 @@ interface HomePageProps {
   /** Signed-out visitors see results plus a soft prompt to create an account. */
   isSignedIn?: boolean;
   onCreateAccount?: () => void;
+  /** Opens the progress form for a book in Library. */
+  onLogReading?: (bookId: string) => void;
 }
 
 const SOFT_MOOD_CHIPS = DISCOVER_CHIPS.map((c) => c.label);
@@ -96,6 +99,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   initialPreferences,
   isSignedIn = true,
   onCreateAccount,
+  onLogReading,
 }) => {
   const savedSession = useRef(loadSessionDiscover()).current;
   const initialQuery = initialPreferences?.query?.trim() || '';
@@ -373,6 +377,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto space-y-10 sm:space-y-12 py-4 sm:py-8 animate-in fade-in duration-200">
+      {isSignedIn && status === 'idle' && onLogReading && (
+        <UnfinishedReminder onSelectBook={onSelectBook} onLogReading={onLogReading} />
+      )}
+
       {/* Calm Literary Quote Carousel. Visitors get it lower down, so the first screen says what ReadMood is. */}
       {isSignedIn && quoteCarousel}
 

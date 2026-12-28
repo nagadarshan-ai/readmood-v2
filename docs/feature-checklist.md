@@ -37,6 +37,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.17 | Search as a reader with finished books | "Sorted by your mood, your taste and a little variety."; a card by an author they finished says so | `shared/taste.test.ts` |
 | 1.18 | Discover signed out, before searching | The first screen says what ReadMood does and has "See how it works (2 min)", which goes to the walkthrough and plays it; nothing plays by itself; captions start off, and "Turn captions on" under the video shows them; below the filters: how it works, what an account adds, five common questions. Opening one question closes the other | — |
 | 1.19 | Discover as a new signed-in reader | "How ReadMood works", plus a hint that picks will appear | — |
+| 1.20 | Discover with a book on Currently Reading that hasn't been read for 7 days, before searching | "Pick up … again?" with the page and how long ago; "Log reading" opens its progress form; "Not now" hides it for 7 days; "Stop reminding me" turns it off for that book | `src/utils/unfinished.test.ts`, *e2e* `tests/e2e/readingLog.e2e.mjs` |
 
 ## 2. Book details and prices
 

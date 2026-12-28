@@ -427,7 +427,7 @@ export function getLocalCustomBooks(): Book[] {
   return Array.isArray(books) ? books : [];
 }
 
-function getLocalSessions(): ReadingSession[] {
+export function getLocalSessions(): ReadingSession[] {
   const list = readCache<ReadingSession[]>('sessions', []);
   return Array.isArray(list) ? list : [];
 }
