@@ -187,19 +187,16 @@ function drawFooter(ctx: Ctx, baseline: number, { ink, accent }: Pick<CardColors
     ctx.font = p.font;
     return ctx.measureText(p.text).width;
   });
-  const bookmark = 38;
-  const total = widths.reduce((a, b) => a + b, bookmark + 4);
+  const mark = 38;
+  const total = widths.reduce((a, b) => a + b, mark + 4);
   let x = side.left ?? (side.right !== undefined ? side.right - total : (CARD.width - total) / 2);
   ctx.textBaseline = 'alphabetic';
   parts.forEach((p, i) => {
     if (i === 1) {
-      ctx.save();
-      ctx.translate(x + 4, baseline - 31);
-      ctx.scale(1.25, 1.25);
+      // The rectangle beside the wordmark in src/components/Logo.tsx, same 20:26 proportions.
       ctx.fillStyle = accent;
-      ctx.fill(new Path2D('M0 0H20V26L10 19L0 26V0Z'));
-      ctx.restore();
-      x += bookmark;
+      ctx.fillRect(x + 4, baseline - 31, 25, 32.5);
+      x += mark;
     }
     ctx.font = p.font;
     ctx.fillStyle = p.color;
