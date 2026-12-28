@@ -1,7 +1,7 @@
 /**
  * Test-only, in-memory stand-in for the slice of the firebase-admin Firestore
  * API the server uses: collection/doc refs, get/set(merge)/update/delete/create,
- * equality `where` + `limit`, transactions, batches and FieldValue.increment.
+ * `where` with == or >=, `limit`, transactions, batches and FieldValue.increment.
  *
  * Transactions apply their writes only after the callback resolves, like the
  * real thing, so a thrown HttpError leaves the store untouched.
@@ -68,13 +68,13 @@ class FakeQuery {
   constructor(
     protected store: FakeFirestore,
     readonly path: string,
-    protected filters: Array<[string, unknown]> = [],
+    protected filters: Array<[string, '==' | '>=', unknown]> = [],
     protected max = Infinity
   ) {}
 
   where(field: string, op: string, value: unknown) {
-    if (op !== '==') throw new Error(`FakeFirestore supports only == (got ${op})`);
-    return new FakeQuery(this.store, this.path, [...this.filters, [field, value]], this.max);
+    if (op !== '==' && op !== '>=') throw new Error(`FakeFirestore supports only == and >= (got ${op})`);
+    return new FakeQuery(this.store, this.path, [...this.filters, [field, op, value]], this.max);
   }
 
   limit(n: number) {
@@ -83,7 +83,7 @@ class FakeQuery {
 
   async get() {
     const docs = Object.entries(this.store.dump(this.path))
-      .filter(([, d]) => this.filters.every(([f, v]) => d[f] === v))
+      .filter(([, d]) => this.filters.every(([f, op, v]) => (op === '==' ? d[f] === v : (d[f] as string) >= (v as string))))
       .slice(0, this.max)
       .map(([id]) => new FakeDoc(this.store, `${this.path}/${id}`).snapshot());
     return { docs, size: docs.length, empty: docs.length === 0 };

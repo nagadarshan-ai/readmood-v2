@@ -61,7 +61,8 @@ Every `/api` function is wrapped by `guarded()`:
 | `POST /api/gifts/:id/claim · revoke` | signed-in | id pattern | 30 · 60 / h per reader |
 | `GET /g/:id`, `/api/og/gift/:id` | public | id pattern | 300 · 60 / 10 min per IP |
 | `/api/admin/*` | ID token + `role` claim (owner/admin) + verified email + sign-in < 12 h (+ MFA if `ADMIN_REQUIRE_MFA`) | zod | 120 / 10 min per IP; lookup 60/h, account actions 30/h, role changes 20/h per admin |
-| `GET /api/cron/rollup` | `CRON_SECRET` (timing-safe compare) | `day` pattern | — |
+| `GET/POST/DELETE /api/reminders` | signed-in | zod; push addresses only at Google, Mozilla, Apple and Microsoft push services | 60 / h per reader |
+| `GET /api/cron/rollup`, `GET /api/cron/remind` | `CRON_SECRET` (timing-safe compare) | `day` pattern | — |
 
 Limits without "(per instance)" are shared across serverless instances (Firestore `rateLimits/*`). Client IP comes from `x-vercel-forwarded-for`.
 

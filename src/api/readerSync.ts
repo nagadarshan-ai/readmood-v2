@@ -12,6 +12,7 @@
  *
  * Imported once for its side effects (src/api/index.ts).
  */
+import { forgetThisBrowser } from './reminders';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from './firebase';
@@ -115,7 +116,10 @@ onAuthStateChanged(auth, (user) => {
   started = true;
   currentUid = uid;
   stop();
-  if (previous && previous !== uid) clearReaderCache(previous);
+  if (previous && previous !== uid) {
+    clearReaderCache(previous);
+    void forgetThisBrowser();
+  }
   lastUid.set(uid);
   if (!uid) return;
   clearOtherAccounts(uid);

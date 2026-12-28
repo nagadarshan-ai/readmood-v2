@@ -26,6 +26,7 @@ import { auth, db, googleProvider, handleFirestoreError, OperationType } from '.
 import { clearReaderCache, readCache, writeCache, cacheScope } from './readerCache';
 import { hasUnsavedWrites, persist } from './syncStatus';
 import './readerSync';
+import { deleteReminders, forgetThisBrowser } from './reminders';
 import { track, trackAccountDeleted, trackSignup } from './analytics';
 import { minutesBucket, pagesBucket, SHELVES } from '../../shared/analytics/events.ts';
 
@@ -316,6 +317,7 @@ export async function signOutUser(opts: { force?: boolean } = {}): Promise<void>
     throw new Error(formatAuthErrorMessage(error));
   }
   if (uid) clearReaderCache(uid);
+  await forgetThisBrowser();
   if (flushed) {
     try {
       await terminate(db);
@@ -362,6 +364,10 @@ export async function deleteUserAccountAndData(): Promise<void> {
       throw new Error('Could not remove your gifts. Please try again before deleting your account.');
     }
   }
+
+  // The daily target and this account's browsers (server-only data).
+  await deleteReminders();
+  await forgetThisBrowser();
 
   const deleteSubcollection = async (sub: string) => {
     const colRef = collection(db, 'users', uid, sub);
@@ -427,7 +433,7 @@ export function getLocalCustomBooks(): Book[] {
   return Array.isArray(books) ? books : [];
 }
 
-function getLocalSessions(): ReadingSession[] {
+export function getLocalSessions(): ReadingSession[] {
   const list = readCache<ReadingSession[]>('sessions', []);
   return Array.isArray(list) ? list : [];
 }

@@ -73,6 +73,9 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
+  /** Book whose progress form Library should open, set by the unfinished-book reminder. */
+  const [logBookId, setLogBookId] = useState<string | null>(null);
+
   // Gift a Mood
   const [giftComposer, setGiftComposer] = useState<{ bookId?: string } | null>(null);
   const [pendingGiftOpen, setPendingGiftOpen] = useState<{ bookId?: string } | null>(null);
@@ -248,6 +251,11 @@ export default function App() {
     setCurrentTab(tab);
   };
 
+  const handleLogReading = (bookId: string) => {
+    setLogBookId(bookId);
+    setCurrentTab('library');
+  };
+
   const handleSelectBook = (book: Book) => {
     setSelectedBook(book);
     setCurrentTab('detail');
@@ -372,6 +380,7 @@ export default function App() {
             onAddToShelf={handleAddToShelf}
             isSignedIn={Boolean(session)}
             onCreateAccount={() => setCurrentTab('signup')}
+            onLogReading={handleLogReading}
           />
         );
 
@@ -394,6 +403,7 @@ export default function App() {
             onAddToShelf={handleAddToShelf}
             isSignedIn={Boolean(session)}
             onCreateAccount={() => setCurrentTab('signup')}
+            onLogReading={handleLogReading}
           />
         );
 
@@ -402,6 +412,8 @@ export default function App() {
           <LibraryPage
             onSelectBook={handleSelectBook}
             onGoToDiscover={() => setCurrentTab('home')}
+            logBookId={logBookId}
+            onLogOpened={() => setLogBookId(null)}
           />
         );
 
@@ -455,6 +467,7 @@ export default function App() {
             onAddToShelf={handleAddToShelf}
             isSignedIn={Boolean(session)}
             onCreateAccount={() => setCurrentTab('signup')}
+            onLogReading={handleLogReading}
           />
         );
     }

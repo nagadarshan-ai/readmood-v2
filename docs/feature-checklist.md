@@ -37,9 +37,10 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.17 | Search as a reader with finished books | "Picked with your mood, your taste and a little variety in mind."; a card by an author they finished says so | `shared/taste.test.ts` |
 | 1.18 | Discover signed out, before searching | The first screen says what ReadMood does and has "See how it works (2 min)", which goes to the walkthrough and plays it; nothing plays by itself; captions start off, and "Turn captions on" under the video shows them; below the filters: how it works, what an account adds, five common questions. Opening one question closes the other | — |
 | 1.19 | Discover as a new signed-in reader | "How ReadMood works", plus a hint that picks will appear | — |
-| 1.20 | Search a new mood and watch the list | The first book appears while others are still being found; books already on the page don't move | `npm run test:e2e:results` |
-| 1.21 | "Show me more" until nothing new comes | The button goes, and a line says that was every book | `npm run test:e2e:results` |
-| 1.22 | Scroll a long page on a computer | The sidebar stays put; only the page scrolls | `npm run test:e2e:results` |
+| 1.20 | Discover with a book on Currently Reading that hasn't been read for 7 days, before searching | "Pick up … again?" with the page and how long ago; "Log reading" opens its progress form; "Not now" hides it for 7 days; "Stop reminding me" turns it off for that book | `src/utils/unfinished.test.ts`, *e2e* `tests/e2e/readingLog.e2e.mjs` |
+| 1.21 | Search a new mood and watch the list | The first book appears while others are still being found; books already on the page don't move | `npm run test:e2e:results` |
+| 1.22 | "Show me more" until nothing new comes | The button goes, and a line says that was every book | `npm run test:e2e:results` |
+| 1.23 | Scroll a long page on a computer | The sidebar stays put; only the page scrolls | `npm run test:e2e:results` |
 
 ## 2. Book details and prices
 
@@ -76,6 +77,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 4.3 | Daily page goal | +/− change it; today's progress shown | — |
 | 4.4 | Reading calendar / streak | Days with sessions highlighted; streak correct | — |
 | 4.5 | Mood Memory card | Shows insights once there are enough sessions (see 5) | `shared/moodMemory/*.test.ts` |
+| 4.6 | Daily reading reminder: turn on, change the minutes, turn off (also in Profile) | The browser asks permission and a first notification arrives; the target is kept after a reload; on days with less logged, one notification comes around 8 pm India time | `shared/reminders.test.ts`, `server/reminders/reminders.test.ts` |
 
 ## 5. Mood Memory
 
