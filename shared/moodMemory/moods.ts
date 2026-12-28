@@ -82,6 +82,11 @@ export function chipSearch(label: string): string {
   return DISCOVER_CHIPS.find((c) => c.label === label)?.search ?? label;
 }
 
+/** Whether a search is exactly what one of the chips sends. */
+export function isChipSearch(text: string): boolean {
+  return DISCOVER_CHIPS.some((c) => chipSearch(c.label).toLowerCase() === text.trim().toLowerCase());
+}
+
 /** Chip label or search text (lower case) → "before" mood. */
 export const DISCOVER_CHIP_MOODS: Record<string, MoodId> = Object.fromEntries(
   DISCOVER_CHIPS.flatMap((c) => [c.label, chipSearch(c.label)].map((text) => [text.toLowerCase(), c.mood]))

@@ -30,6 +30,8 @@ export interface ApiResponse {
   status(code: number): ApiResponse;
   json(body: unknown): unknown;
   setHeader(name: string, value: string): unknown;
+  write?(chunk: string): unknown;
+  end?(): unknown;
 }
 
 export type ApiHandler = (req: ApiRequest, res: ApiResponse) => Promise<unknown> | unknown;
@@ -95,6 +97,10 @@ const PipelineBodySchema = z.object({
   mood: optionalText(500),
   avoid: stringList(30, 80).default([]),
   shownBookIds: stringList(300, 120, 'last').default([]),
+  /** Titles of the most recent of those books: ids mean nothing to Sarvam. */
+  shownTitles: stringList(60, 120, 'last').default([]),
+  /** Send the books in parts, as they are ready (see BookStream). */
+  stream: z.literal(true).optional().catch(undefined),
   filters: z.unknown().optional(),
   moodContext: z.unknown().optional(),
   /** Test searches only (scripts/try-prism-live.ts): adds Sarvam Prism's scores to each book. The app never sends it. */
@@ -138,6 +144,26 @@ export const healthHandler = route(['GET', 'HEAD'], async (req, res) => {
   });
 });
 
+/**
+ * An answer in parts: one JSON object per line, `{"books": [...]}` for each group
+ * that is ready and then `{"done": payload}` with the whole list, or `{"failed": true}`.
+ * Nothing is sent before the first books, so until then an error still gets its own status.
+ */
+class BookStream {
+  started = false;
+  constructor(private res: ApiResponse) {}
+
+  send(line: { books: unknown[] } | { done: unknown } | { failed: true }) {
+    if (!this.started) {
+      this.started = true;
+      this.res.status(200);
+      this.res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      this.res.setHeader('X-Accel-Buffering', 'no');
+    }
+    this.res.write!(`${JSON.stringify(line)}\n`);
+  }
+}
+
 /** POST /api/recommendations/pipeline */
 export const pipelineHandler = route(['POST'], async (req, res) => {
   const body = PipelineBodySchema.parse(readBody(req));
@@ -163,25 +189,40 @@ export const pipelineHandler = route(['POST'], async (req, res) => {
         })
     : Promise.resolve([]);
 
-  const [payload, lifts] = await Promise.all([
-    getPipelineRecommendations(
-      userRequest,
-      body.avoid,
-      body.shownBookIds,
-      sanitizeFilters(body.filters),
-      { prism: body.scoreMatches ? 'score' : 'act' }
-    ),
-    liftsPromise,
-  ]);
+  const stream = body.stream && res.write && res.end ? new BookStream(res) : undefined;
+  const boost = (recs: any[], lifts: Awaited<typeof liftsPromise>) =>
+    moodContext ? applyMoodMemoryBoost(recs, moodContext.moodBefore, lifts) : { recommendations: recs, applied: false };
 
-  if (moodContext && lifts.length > 0) {
-    const boosted = applyMoodMemoryBoost(payload.recommendations, moodContext.moodBefore, lifts);
-    if (boosted.applied) {
-      // A copy: `payload` may be the shared cache entry and must stay unpersonalised.
-      return res.status(200).json({ ...payload, recommendations: boosted.recommendations, personalized: true });
-    }
+  const sent: Promise<void>[] = [];
+  const sendBooks = async (recs: any[]) => stream!.send({ books: boost(recs, await liftsPromise).recommendations });
+
+  try {
+    const [payload, lifts] = await Promise.all([
+      getPipelineRecommendations(
+        userRequest,
+        body.avoid,
+        body.shownBookIds,
+        sanitizeFilters(body.filters),
+        {
+          prism: body.scoreMatches ? 'score' : 'act',
+          shownTitles: body.shownTitles,
+          onBooks: stream && ((recs) => void sent.push(sendBooks(recs))),
+        }
+      ),
+      liftsPromise,
+    ]);
+    await Promise.all(sent);
+    const boosted = boost(payload.recommendations, lifts);
+    // A copy: `payload` may be the shared cache entry and must stay unpersonalised.
+    const answer = boosted.applied ? { ...payload, recommendations: boosted.recommendations, personalized: true } : payload;
+    if (!stream?.started) return res.status(200).json(answer);
+    stream.send({ done: answer });
+  } catch (err) {
+    if (!stream?.started) throw err; // route() answers with its status
+    console.error('API handler failed:', errorSummary(err));
+    stream.send({ failed: true });
   }
-  return res.status(200).json(payload);
+  return res.end!();
 });
 
 /** POST /api/quotes */

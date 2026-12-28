@@ -19,7 +19,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | # | Check | Expected | Auto |
 |---|---|---|---|
 | 1.1 | Type a mood ("I feel stressed and want something calm") and search | Up to 12 books with cover, title, author, match label and a one-line reason | `server/pipeline.test.ts` |
-| 1.2 | Tap a quick-mood chip | Same as 1.1 for that mood | — |
+| 1.2 | Tap a quick-mood chip | Same as 1.1 for that mood, and ready at once if anyone has tapped it in the last 7 days (no filters, or the same ones) | `server/pipeline.test.ts` |
 | 1.3 | Search with no Sarvam key / Sarvam down | Catalogue books if there are any. With an empty catalogue: "No books yet" (no key) or an error with Retry (Sarvam down) | `server/pipeline.test.ts` |
 | 1.4 | Search with Google Books down / no key | Still shows books (Open Library, then typographic covers) | `server/pipeline.test.ts` |
 | 1.5 | Same search twice | Second answer is instant (cached for 30 min) | `server/pipeline.test.ts` |
@@ -34,10 +34,13 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 1.14 | "Listen" on a result, then again to stop | The title and reason are read aloud in the reason's language (English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu; no button for others); only one book at a time; a replay makes no new request | `server/speak.test.ts` (server) |
 | 1.15 | Discover with a finished book on the shelf, before searching | "Picked for you" with "Because you finished …"; more rows with more history (README, "Rows picked for the reader") | `shared/homeRows.test.ts`, `src/api/homeRows.test.ts` |
 | 1.16 | "Not for me" / "Shelf" on a book in a row | The book goes and another takes its place / the button says "On shelf" | `src/api/homeRows.test.ts` (partly) |
-| 1.17 | Search as a reader with finished books | "Sorted by your mood, your taste and a little variety."; a card by an author they finished says so | `shared/taste.test.ts` |
+| 1.17 | Search as a reader with finished books | "Picked with your mood, your taste and a little variety in mind."; a card by an author they finished says so | `shared/taste.test.ts` |
 | 1.18 | Discover signed out, before searching | The first screen says what ReadMood does and has "See how it works (2 min)", which goes to the walkthrough and plays it; nothing plays by itself; captions start off, and "Turn captions on" under the video shows them; below the filters: how it works, what an account adds, five common questions. Opening one question closes the other | — |
 | 1.19 | Discover as a new signed-in reader | "How ReadMood works", plus a hint that picks will appear | — |
 | 1.20 | Discover with a book on Currently Reading that hasn't been read for 7 days, before searching | "Pick up … again?" with the page and how long ago; "Log reading" opens its progress form; "Not now" hides it for 7 days; "Stop reminding me" turns it off for that book | `src/utils/unfinished.test.ts`, *e2e* `tests/e2e/readingLog.e2e.mjs` |
+| 1.21 | Search a new mood and watch the list | The first book appears while others are still being found; books already on the page don't move | `npm run test:e2e:results` |
+| 1.22 | "Show me more" until nothing new comes | The button goes, and a line says that was every book | `npm run test:e2e:results` |
+| 1.23 | Scroll a long page on a computer | The sidebar stays put; only the page scrolls | `npm run test:e2e:results` |
 
 ## 2. Book details and prices
 

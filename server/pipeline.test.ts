@@ -229,6 +229,20 @@ describe('getPipelineRecommendations', () => {
     expect(fetchMock.mock.calls.length).toBe(calls);
   });
 
+  it('a reader who has seen some books gets others, by name, and never the cached list', async () => {
+    sarvamPicks();
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+
+    const first = (await getPipelineRecommendations('Something calm')).recommendations;
+    const seen = first.slice(0, 10);
+    const more = await getPipelineRecommendations('Something calm', [], seen.map((r) => r.book.id), undefined, { shownTitles: seen.map((r) => r.book.title) });
+
+    expect(more.recommendations.map((r) => r.book.title)).toEqual(['Quiet Harbour 11', 'Quiet Harbour 12']);
+    expect(sarvam.mock.calls[1][0].messages[0].content).toContain('avoid repeating: Quiet Harbour 1; Quiet Harbour 2');
+    expect((await getPipelineRecommendations('Something calm')).recommendations).toHaveLength(12);
+  });
+
   it('drops study guides and summaries returned by the catalogue', async () => {
     sarvamPicks();
     fetchMock.mockImplementation(async (url: string) => {
@@ -564,5 +578,134 @@ describe('getQuotes', () => {
     const { getQuotes } = await load();
     expect(await getQuotes('calm', 'night')).toEqual([]);
     expect(sarvam).not.toHaveBeenCalled();
+  });
+});
+
+describe('books in parts', () => {
+  const encoder = new TextEncoder();
+  /** Sarvam's streamed answer, sent by the test piece by piece. */
+  const streamed = () => {
+    let out!: ReadableStreamDefaultController<Uint8Array>;
+    const response = new Response(new ReadableStream({ start: (c) => void (out = c) }), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+    return {
+      response,
+      say: (content: string) => out.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)),
+      end: () => (out.enqueue(encoder.encode('data: {"choices":[],"usage":{}}\n\ndata: [DONE]\n\n')), out.close()),
+      fail: () => out.error(new TypeError('terminated')),
+    };
+  };
+  const start = async (options = {}, mood = 'something calm') => {
+    const stream = streamed();
+    sarvam.mockResolvedValueOnce(stream.response);
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    const { getPipelineRecommendations } = await load(WITH_SARVAM);
+    const parts: string[][] = [];
+    const all = getPipelineRecommendations(mood, [], [], undefined, { onBooks: (recs) => parts.push(recs.map((r) => r.book.title)), ...options });
+    return { stream, parts, all };
+  };
+
+  it('passes on the first book while Sarvam is still writing the others', async () => {
+    const { stream, parts, all } = await start();
+    stream.say(`{"books": [${JSON.stringify(PICKS[0])}, {"title": "Quiet Har`);
+    await vi.waitFor(() => expect(parts).toEqual([['Quiet Harbour 1']]));
+
+    stream.say(`${JSON.stringify(PICKS[1]).slice('{"title":"Quiet Har'.length)}, ${PICKS.slice(2).map((p) => JSON.stringify(p)).join(',')}]}`);
+    stream.end();
+    const { recommendations } = await all;
+
+    expect(sarvam.mock.calls[0][0].stream).toBe(true);
+    expect(recommendations).toHaveLength(12);
+    expect(parts.flat()).toEqual(recommendations.map((r) => r.book.title));
+  });
+
+  it('never passes on a book that Prism removes', async () => {
+    prism.mockImplementation(async (body) =>
+      json({ answers: Object.fromEntries(Object.keys(body.questions).map((id) => [id, { noul: body.state.books[id.replace('fits', 'book')].title === 'Quiet Harbour 2' ? 0.05 : 0.9 }])) })
+    );
+    const { stream, parts, all } = await start({ prism: 'act' });
+    stream.say(JSON.stringify({ books: PICKS }));
+    stream.end();
+    expect((await all).recommendations).toHaveLength(11);
+    expect(parts.flat()).toHaveLength(11);
+    expect(parts.flat()).not.toContain('Quiet Harbour 2');
+  });
+
+  it('keeps the books that came before the connection broke', async () => {
+    const { stream, parts, all } = await start();
+    sarvam.mockResolvedValue(json({}, 503));
+    stream.say(`{"books": [${JSON.stringify(PICKS[0])}, {"title"`);
+    await vi.waitFor(() => expect(parts).toHaveLength(1));
+    stream.fail();
+    expect((await all).recommendations.map((r) => r.book.title)).toEqual(['Quiet Harbour 1']);
+  });
+
+  it('reads books with brackets, quotes and Indian scripts in them, however they are cut', async () => {
+    const { listReader } = await import('./sarvam.ts');
+    const books = [{ title: 'A {Curly} [Book]', reason: 'She said \\"}\\" \\\\' }, { title: 'ಪರ್ವ', reason: '' }];
+    for (const size of [1, 7, 500]) {
+      const read: unknown[] = [];
+      const feed = listReader((item) => read.push(item));
+      const text = '```json\n' + JSON.stringify({ books }) + '\n```';
+      for (let i = 0; i < text.length; i += size) feed(text.slice(i, i + size));
+      expect(read).toEqual(books);
+    }
+  });
+});
+
+describe('the mood chips', () => {
+  const saved = new Map<string, any>();
+  const DAY = 24 * 60 * 60_000;
+  const CHIP = 'Bored, fast-paced';
+  const setUp = async () => {
+    vi.doMock('./firebaseAdmin.ts', () => ({
+      getAdminFirestore: async () => ({
+        collection: (name: string) => ({
+          doc: (id: string) => ({
+            get: async () => ({ data: () => saved.get(`${name}/${id}`) }),
+            set: async (data: any) => void saved.set(`${name}/${id}`, data),
+          }),
+        }),
+      }),
+    }));
+    sarvamPicks();
+    fetchMock.mockImplementation(async (url: string) => json(googleBooksFor(url)));
+    return load(WITH_SARVAM); // a new server instance
+  };
+  const act = { prism: 'act' } as const;
+  beforeEach(() => saved.clear());
+  afterEach(() => vi.doUnmock('./firebaseAdmin.ts'));
+
+  it('are ready on every server instance after one search, without the books this reader turned down', async () => {
+    await (await setUp()).getPipelineRecommendations(CHIP, [], [], undefined, act);
+    await vi.waitFor(() => expect(saved.size).toBe(1));
+    const other = await setUp();
+    sarvam.mockClear();
+
+    const out = await other.getPipelineRecommendations(CHIP, ['quiet harbour 3'], [], undefined, act);
+    expect(out.cached).toBe(true);
+    expect(out.recommendations).toHaveLength(11);
+    expect(sarvam).not.toHaveBeenCalled();
+  });
+
+  it('show an older list at once and replace it for the next reader', async () => {
+    await (await setUp()).getPipelineRecommendations(CHIP, [], [], undefined, act);
+    await vi.waitFor(() => expect(saved.size).toBe(1));
+    const [entry] = saved.values();
+    entry.savedAt -= 2 * DAY;
+    const { getPipelineRecommendations } = await setUp();
+    sarvam.mockClear();
+
+    expect((await getPipelineRecommendations(CHIP, [], [], undefined, act)).cached).toBe(true);
+    await vi.waitFor(() => expect([...saved.values()][0].savedAt).toBeGreaterThan(Date.now() - DAY));
+    expect(sarvam).toHaveBeenCalledTimes(1);
+  });
+
+  it('never store what a reader typed, or a short list', async () => {
+    const { getPipelineRecommendations } = await setUp();
+    await getPipelineRecommendations('bored after my breakup', [], [], undefined, act);
+    sarvam.mockResolvedValue(answer(JSON.stringify({ books: PICKS.slice(0, 3) })));
+    await getPipelineRecommendations(CHIP, [], [], undefined, act);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(saved.size).toBe(0);
   });
 });

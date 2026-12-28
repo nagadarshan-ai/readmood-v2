@@ -8,6 +8,7 @@
  */
 import { FieldValue } from 'firebase-admin/firestore';
 import { dayOf } from '../../shared/analytics/events.ts';
+import { vercelWaitUntil } from '../background.ts';
 import { getAdminFirestore } from '../firebaseAdmin.ts';
 import type { HttpHandler } from '../http.ts';
 
@@ -39,12 +40,6 @@ export function percentile(times: Record<string, number>, p: number): number | n
     if (seen >= rank) return ms;
   }
   return rows[rows.length - 1][0];
-}
-
-type WaitUntil = (p: Promise<unknown>) => void;
-function vercelWaitUntil(): WaitUntil | null {
-  const ctx = (globalThis as Record<symbol, { get?: () => { waitUntil?: WaitUntil } } | undefined>)[Symbol.for('@vercel/request-context')];
-  return ctx?.get?.()?.waitUntil ?? null;
 }
 
 async function record(route: string, status: number, ms: number): Promise<void> {

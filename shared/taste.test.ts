@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutYou, buildTasteProfile, rankForReader, TasteBook, tasteFit, TasteInput } from './taste.ts';
+import { aboutYou, buildTasteProfile, canShowEarly, keepInPlace, rankForReader, TasteBook, tasteFit, TasteInput } from './taste.ts';
 
 const book = (id: string, title: string, author: string, categories = ['Literature & Fiction'], more: Partial<TasteBook> = {}): TasteBook => ({
   id,
@@ -91,5 +91,18 @@ describe('reasons about the reader', () => {
     expect(aboutYou(joke(2), profile([finished(joke(0)), finished(joke(1))]))).toBe('You’ve finished 2 books in this genre: humour.');
     expect(aboutYou(joke(2), profile([finished(joke(0))]))).toBeUndefined();
     expect(aboutYou(swami, profile([finished(plain('a', 'Alpha', 'Ann One')), finished(plain('b', 'Bravo', 'Bea Two'))]))).toBeUndefined();
+  });
+});
+
+describe('books shown while a search is still running', () => {
+  it('waits with a finished book or one the reader is unlikely to enjoy', () => {
+    const reader = profile([finished(malgudi, 5), finished(joke(0), 1)]);
+    expect([swami, malgudi, joke(1)].map((b) => canShowEarly(b, reader))).toEqual([true, false, false]);
+    expect(canShowEarly(joke(1), profile([]))).toBe(true);
+  });
+
+  it('leaves books where they are, with their latest details, and adds the others once', () => {
+    const list = keepInPlace([{ book: swami, note: '' }], [{ book: malgudi, note: '' }, { book: swami, note: 'new' }, { book: { ...swami, id: 'other' }, note: '' }]);
+    expect(list.map((r) => [r.book.id, r.note])).toEqual([['s', 'new'], ['m', '']]);
   });
 });
