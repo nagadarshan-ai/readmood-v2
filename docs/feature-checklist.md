@@ -131,7 +131,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 |---|---|---|---|
 | 8.1 | Sign up with email + password | Account created; verification email sent | — |
 | 8.2 | Sign in with email + password | Lands on Discover signed in | *e2e* |
-| 8.3 | Sign in with Google | Works; returns to the page you were on | — |
+| 8.3 | Sign in with Google | One tap with a Google account already signed in to the browser; returns to the page you were on | *e2e:google* |
 | 8.4 | Wrong password | Friendly error, no crash | — |
 | 8.5 | Forgot password | Email arrives with ReadMood branding; `/auth/action` page resets it | `shared/authAction.test.ts`, `server/email/*` |
 | 8.6 | Verify email link | `/auth/action` confirms verification | `shared/authAction.test.ts` |

@@ -121,7 +121,7 @@ It needs three settings in the `readmood-v2` project in Google Cloud, made once:
 
 1. Enable the **Google Calendar API**.
 2. Google Auth Platform → **Clients** → the web client in `firebase-applet-config.json` (`oAuthClientId`): add each site address (such as `https://readmood-v2.vercel.app`) under **Authorized JavaScript origins**.
-3. Google Auth Platform → **Data Access**: add the scope `https://www.googleapis.com/auth/calendar.app.created`. The console shows whether Google counts it as sensitive; a sensitive one needs Google's verification before the public can use it without a warning. Under **Audience**, the app must be **In production**, or only listed test users can allow it.
+3. Google Auth Platform → **Data Access**: add the scope `https://www.googleapis.com/auth/calendar.app.created`. The console lists it as non-sensitive (checked 28 December 2026), so it doesn't need Google's review of sensitive permissions. Under **Audience**, the app must be **In production**, or only listed test users can allow it.
 
 ### Step 7: Show the results
 
@@ -190,6 +190,17 @@ E2E_BASE_URL=https://<deployment>.vercel.app \
 E2E_SERVICE_ACCOUNT_FILE=/path/outside/repo/key.json \
 vercel env run -- npm run test:e2e:deployed   # vercel env run supplies the preview-protection token
 ```
+
+### Signing in with Google
+
+The sign-in page shows Google's own button and One Tap (`src/api/googleIdentity.ts`), which use the Google accounts already signed in to the browser. Google asks for the reader's Google password only when that account is signed out there. **Try another way**, or the plain button when Google's script can't load, opens Firebase's window instead.
+
+Each site address must be listed in two places, or that way in fails there:
+
+- Google's button: Google Auth Platform → **Clients** → the web client in `firebase-applet-config.json` (`oAuthClientId`) → **Authorized JavaScript origins**.
+- Firebase's window: Firebase → Authentication → Settings → **Authorized domains**.
+
+`npm run test:e2e:google` checks new, returning and password accounts with a stand-in for Google.
 
 ### Reader data: per-account cache, sync and sign-out
 

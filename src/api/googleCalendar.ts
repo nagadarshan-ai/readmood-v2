@@ -31,6 +31,9 @@ let loading: Promise<GoogleOAuth> | null = null;
 
 /** Loads Google's permission window code. Call it before the tap that needs it, or browsers may block the window. */
 export function prepareGoogle(): Promise<GoogleOAuth> {
+  // The Google sign-in button may have loaded the same code already (googleIdentity.ts).
+  const ready = google();
+  if (ready) return Promise.resolve(ready);
   loading ??= new Promise<GoogleOAuth>((resolve, reject) => {
     const script = document.createElement('script');
     const fail = () => {
