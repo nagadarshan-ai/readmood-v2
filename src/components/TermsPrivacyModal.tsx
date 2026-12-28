@@ -109,6 +109,13 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 read them. Turning them off or deleting your account removes that address.
               </p>
               <p>
+                <strong>Google Calendar:</strong> If you add your reading time, Google asks your permission and
+                ReadMood makes one calendar, “ReadMood reading time”. We can change only that calendar and can’t see
+                your others. We store its id, the time and the minutes, but not your permission, and we share none of
+                it. “Remove from calendar” deletes it. If you delete your account first, delete that calendar in
+                Google Calendar yourself.
+              </p>
+              <p>
                 <strong>Deletion:</strong> When you delete your account, every shelf item, progress
                 log, and taste card is permanently purged from our servers.
               </p>

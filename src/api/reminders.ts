@@ -2,15 +2,24 @@
 import { auth } from './firebase';
 import { authHeader, postJson, readJson } from './http';
 
+/** The daily reading time in the reader's Google Calendar (googleCalendar.ts). */
+export interface CalendarTime {
+  id: string;
+  time: string;
+  minutes: number;
+}
+
 interface Saved {
   minutes: number;
   devices: string[];
+  calendar: CalendarTime | null;
 }
 
 export interface ReminderState {
   minutes: number;
   /** This browser gets reminders. */
   on: boolean;
+  calendar: CalendarTime | null;
   publicKey: string;
 }
 
@@ -44,7 +53,7 @@ export async function loadReminder(): Promise<ReminderState> {
     fetch('/api/reminders', { headers: await headers() }).then((r) => answer<Saved & { publicKey: string }>(r)),
     subscription(),
   ]);
-  return { minutes: saved.minutes, publicKey: saved.publicKey, on: Boolean(sub && saved.devices.includes(sub.endpoint)) };
+  return { minutes: saved.minutes, publicKey: saved.publicKey, calendar: saved.calendar, on: Boolean(sub && saved.devices.includes(sub.endpoint)) };
 }
 
 /** Asks the browser's permission, so call it straight from a tap. */
@@ -77,6 +86,11 @@ export async function turnOffReminder(): Promise<void> {
 
 export async function saveTarget(minutes: number): Promise<void> {
   await change({ minutes });
+}
+
+/** Remembers what is in the reader's calendar, with the target it was made from. */
+export async function saveCalendar(calendar: CalendarTime | null, minutes?: number): Promise<void> {
+  await change({ calendar, minutes });
 }
 
 /** At sign-out: the next person on this device must not get this reader's reminders. The server drops it at its next send. */

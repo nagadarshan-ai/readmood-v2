@@ -88,17 +88,28 @@ describe('/api/reminders', () => {
   it('keeps one key pair and never shows the private key', async () => {
     const keys = await pushKeys(db());
     const res = await call(remindersHandler, 'GET');
-    expect(res.json).toEqual({ minutes: 15, devices: [], publicKey: keys.publicKey });
+    expect(res.json).toEqual({ minutes: 15, devices: [], calendar: null, publicKey: keys.publicKey });
   });
 
   it('adds a browser after a first message reaches it, changes the target, and removes it', async () => {
-    expect((await call(remindersHandler, 'POST', { minutes: 30, add: device(1) })).json).toEqual({ minutes: 30, devices: [device(1).endpoint] });
+    expect((await call(remindersHandler, 'POST', { minutes: 30, add: device(1) })).json).toMatchObject({ minutes: 30, devices: [device(1).endpoint] });
     expect(JSON.parse(deliver.mock.calls[0][1]).title).toBe('Reading reminders are on');
     await call(remindersHandler, 'POST', { add: device(1) });
-    expect((await call(remindersHandler, 'POST', { minutes: 20 })).json).toEqual({ minutes: 20, devices: [device(1).endpoint] });
-    expect((await call(remindersHandler, 'POST', { remove: device(1).endpoint })).json).toEqual({ minutes: 20, devices: [] });
+    expect((await call(remindersHandler, 'POST', { minutes: 20 })).json).toMatchObject({ minutes: 20, devices: [device(1).endpoint] });
+    expect((await call(remindersHandler, 'POST', { remove: device(1).endpoint })).json).toMatchObject({ minutes: 20, devices: [] });
     await call(remindersHandler, 'DELETE');
     expect(saved('asha')).toBeUndefined();
+  });
+
+  it('remembers the reading time in their calendar until it is removed, and leaves it alone otherwise', async () => {
+    const calendar = { id: 'abc@group.calendar.google.com', time: '21:00', minutes: 20 };
+    expect((await call(remindersHandler, 'POST', { calendar, minutes: 20 })).json).toEqual({ minutes: 20, devices: [], calendar });
+    await call(remindersHandler, 'POST', { minutes: 30 });
+    expect((await call(remindersHandler, 'GET')).json).toMatchObject({ minutes: 30, calendar });
+    expect((await call(remindersHandler, 'POST', { calendar: null })).json.calendar).toBeNull();
+    for (const time of ['24:00', '9:00', '']) {
+      expect((await call(remindersHandler, 'POST', { calendar: { ...calendar, time } })).status).toBe(400);
+    }
   });
 
   it('saves nothing when the message can’t be delivered', async () => {

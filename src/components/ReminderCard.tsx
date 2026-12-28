@@ -3,9 +3,10 @@ import { Bell } from 'lucide-react';
 import { loadReminder, reminderSupport, ReminderState, saveTarget, turnOffReminder, turnOnReminder } from '../api/reminders';
 import { MAX_TARGET_MINUTES, MIN_TARGET_MINUTES } from '../../shared/reminders.ts';
 import { Button } from './Button';
+import { CalendarReminder } from './CalendarReminder';
 import { NumberField } from './NumberField';
 
-/** Daily reading target in minutes, and the evening notification for days it isn't met. */
+/** Daily reading target in minutes, the evening notification for days it isn't met, and reading time in the reader's calendar. */
 export const ReminderCard: React.FC = () => {
   const [state, setState] = useState<ReminderState | null>(null);
   const [minutes, setMinutes] = useState(0);
@@ -86,47 +87,55 @@ export const ReminderCard: React.FC = () => {
         )}
       </div>
 
-      {support !== 'ok' ? (
+      {support !== 'ok' && (
         <p className="text-xs text-[var(--color-ink)] leading-relaxed">
           {support === 'add-to-home-screen'
             ? 'On an iPhone or iPad, first add ReadMood to your Home Screen: open it in Safari, tap Share, then “Add to Home Screen”. Open ReadMood from there and turn the reminder on.'
             : 'This browser can’t show notifications. Try Chrome, Edge, Firefox or Safari.'}
         </p>
-      ) : (
-        state && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-ink)]">
-            <label htmlFor="target-minutes">My target is</label>
-            <div className="w-20">
-              <NumberField
-                id="target-minutes"
-                min={MIN_TARGET_MINUTES}
-                max={MAX_TARGET_MINUTES}
-                step={5}
-                value={minutes}
-                onChange={setMinutes}
-                limitMessage={`Up to ${MAX_TARGET_MINUTES}`}
-                className="w-full px-3 py-2 text-sm text-center rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
-              />
-            </div>
-            <span>minutes a day</span>
-            {minutes !== state.minutes && (
-              <Button
-                size="sm"
-                variant="secondary"
-                isLoading={saving}
-                disabled={minutes < MIN_TARGET_MINUTES}
-                onClick={() => save(() => saveTarget(minutes), { minutes }, 'Target saved.')}
-              >
-                Save
-              </Button>
-            )}
+      )}
+
+      {state && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-ink)]">
+          <label htmlFor="target-minutes">My target is</label>
+          <div className="w-20">
+            <NumberField
+              id="target-minutes"
+              min={MIN_TARGET_MINUTES}
+              max={MAX_TARGET_MINUTES}
+              step={5}
+              value={minutes}
+              onChange={setMinutes}
+              limitMessage={`Up to ${MAX_TARGET_MINUTES}`}
+              className="w-full px-3 py-2 text-sm text-center rounded-[10px] bg-[var(--color-paper)] border border-[var(--color-line)] focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)]"
+            />
           </div>
-        )
+          <span>minutes a day</span>
+          {minutes !== state.minutes && (
+            <Button
+              size="sm"
+              variant="secondary"
+              isLoading={saving}
+              disabled={minutes < MIN_TARGET_MINUTES}
+              onClick={() => save(() => saveTarget(minutes), { minutes }, 'Target saved.')}
+            >
+              Save
+            </Button>
+          )}
+        </div>
       )}
 
       <p role="status" className={`text-xs leading-relaxed empty:hidden ${message?.ok ? 'text-[#2F6B4F]' : 'text-[#B8472C]'}`}>
         {message?.text}
       </p>
+
+      {state && (
+        <CalendarReminder
+          calendar={state.calendar}
+          minutes={minutes}
+          onSaved={(calendar, target) => setState((prev) => prev && { ...prev, calendar, minutes: target })}
+        />
+      )}
     </section>
   );
 };
