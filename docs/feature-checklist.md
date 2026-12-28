@@ -78,6 +78,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 4.4 | Reading calendar / streak | Days with sessions highlighted; streak correct | — |
 | 4.5 | Mood Memory card | Shows insights once there are enough sessions (see 5) | `shared/moodMemory/*.test.ts` |
 | 4.6 | Daily reading reminder: turn on, change the minutes, turn off (also in Profile) | The browser asks permission and a first notification arrives; the target is kept after a reload; on days with less logged, one notification comes around 8 pm India time | `shared/reminders.test.ts`, `server/reminders/reminders.test.ts` |
+| 4.7 | Reading time in Google Calendar: add, change the time, remove (also in Profile) | Google asks permission; a "ReadMood reading time" calendar appears with a daily event that notifies at its start; Remove deletes that calendar | `npm run test:e2e:calendar` (*emulator*), `src/utils/readingEvent.test.ts`, `server/reminders/reminders.test.ts` |
 
 ## 5. Mood Memory
 

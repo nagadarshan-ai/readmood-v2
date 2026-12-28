@@ -1,7 +1,7 @@
 /**
  * /api/reminders, for the signed-in reader:
- *   GET      their target, which browsers get reminders, and the key to subscribe with
- *   POST     { minutes?, add?, remove? }. A browser is added only once a first message reached it.
+ *   GET      their target, which browsers get reminders, the reading time in their calendar, and the key to subscribe with
+ *   POST     { minutes?, add?, remove?, calendar? }. A browser is added only once a first message reached it.
  *   DELETE   forget everything (account deletion)
  */
 import { z } from 'zod';
@@ -13,8 +13,9 @@ import { isPushEndpoint, pushKeys, sendPush } from './push.ts';
 import { asReminder, changeReminder, reminderDocs, type ReminderDoc } from './store.ts';
 
 const endpoint = z.string().max(1000);
+const minutesField = z.number().int().min(MIN_TARGET_MINUTES).max(MAX_TARGET_MINUTES);
 const changeSchema = z.object({
-  minutes: z.number().int().min(MIN_TARGET_MINUTES).max(MAX_TARGET_MINUTES).optional(),
+  minutes: minutesField.optional(),
   add: z
     .object({
       endpoint: endpoint.refine(isPushEndpoint, 'This browser’s notifications aren’t supported.'),
@@ -22,6 +23,10 @@ const changeSchema = z.object({
     })
     .optional(),
   remove: endpoint.optional(),
+  calendar: z
+    .object({ id: z.string().min(1).max(300), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), minutes: minutesField })
+    .nullable()
+    .optional(),
 });
 
 async function reader(req: HttpRequest) {
@@ -33,7 +38,7 @@ async function reader(req: HttpRequest) {
   return { uid, db };
 }
 
-const view = ({ minutes, devices }: ReminderDoc) => ({ minutes, devices: devices.map((d) => d.endpoint) });
+const view = ({ minutes, devices, calendar }: ReminderDoc) => ({ minutes, devices: devices.map((d) => d.endpoint), calendar });
 
 export const remindersHandler = apiRoute({
   GET: async (req, res) => {
@@ -43,14 +48,14 @@ export const remindersHandler = apiRoute({
   },
   POST: async (req, res) => {
     const { uid, db } = await reader(req);
-    const { minutes, add, remove } = changeSchema.parse(readJsonBody(req));
+    const { minutes, add, remove, calendar } = changeSchema.parse(readJsonBody(req));
     if (add) {
       const hello = { title: 'Reading reminders are on', body: 'You’ll hear from us in the evening on days you haven’t reached your target.' };
       if ((await sendPush(add, hello, await pushKeys(db))) !== 'sent') {
         throw new HttpError(502, 'We couldn’t reach this browser with a notification. Please try again.', 'push_failed');
       }
     }
-    return res.status(200).json(view(await changeReminder(db, uid, { minutes, add, remove: remove ? [remove] : [] })));
+    return res.status(200).json(view(await changeReminder(db, uid, { minutes, add, remove: remove ? [remove] : [], calendar })));
   },
   DELETE: async (req, res) => {
     const { uid, db } = await reader(req);

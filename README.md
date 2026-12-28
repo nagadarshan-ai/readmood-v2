@@ -113,6 +113,16 @@ In Profile or Insights a reader can set a daily target in minutes and turn on a 
 
 It uses standard Web Push, with no extra service or setting: the key pair is made on first use and kept in `serverKeys/webPush`, and each reader's target and browsers are in `readingReminders/{uid}`. Only the server can read either. Turning it on sends a first notification straight away, which also works on a preview deployment; the evening run happens only in Production. It needs `CRON_SECRET`. An iPhone or iPad allows notifications only after ReadMood is added to the Home Screen. Signing out stops reminders on that device.
 
+### Reading time in Google Calendar
+
+Under the daily target, **Add to calendar** asks the reader's permission in Google's own window, then makes a calendar called "ReadMood reading time" with one event a day at the time they choose, as long as their target (`src/api/googleCalendar.ts`). Google Calendar sends the notification when it starts, every day, whether or not they have already read. ReadMood asks only for `calendar.app.created`, so it can't see their other calendars. The permission isn't stored, so changing or removing the time asks Google again.
+
+It needs three settings in the `readmood-v2` project in Google Cloud, made once:
+
+1. Enable the **Google Calendar API**.
+2. Google Auth Platform → **Clients** → the web client in `firebase-applet-config.json` (`oAuthClientId`): add each site address (such as `https://readmood-v2.vercel.app`) under **Authorized JavaScript origins**.
+3. Google Auth Platform → **Data Access**: add the scope `https://www.googleapis.com/auth/calendar.app.created`. The console lists it as non-sensitive (checked 28 December 2026), so it doesn't need Google's review of sensitive permissions. Under **Audience**, the app must be **In production**, or only listed test users can allow it.
+
 ### Step 7: Show the results
 
 If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.
