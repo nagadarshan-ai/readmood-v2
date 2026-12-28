@@ -1,7 +1,9 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithCredential,
   signInWithPopup,
+  GoogleAuthProvider,
   signOut,
   sendPasswordResetEmail,
   sendEmailVerification,
@@ -126,9 +128,9 @@ export function formatAuthErrorMessage(error: unknown): string {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'Incorrect email or password. Please check your credentials or reset your password.';
+      return 'Incorrect email or password. If you joined with Google, use “Continue with Google”: your account may have no ReadMood password. You can also set one with “Forgot password?”.';
     case 'auth/email-already-in-use':
-      return 'An account with this email address already exists. Try signing in.';
+      return 'An account with this email address already exists. Sign in instead, with “Continue with Google” if you joined that way.';
     case 'auth/weak-password':
       return 'Password should be at least 6 characters.';
     case 'auth/invalid-email':
@@ -136,7 +138,12 @@ export function formatAuthErrorMessage(error: unknown): string {
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is not yet enabled in the Firebase Console. You can enable it in Authentication > Sign-in method, or sign in using Google.';
     case 'auth/popup-closed-by-user':
-      return 'Sign-in window was closed before completion.';
+    case 'auth/cancelled-popup-request':
+      return 'Google’s window was closed before you finished signing in.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked Google’s window. Allow pop-ups for ReadMood and try again.';
+    case 'auth/unauthorized-domain':
+      return 'Google sign-in isn’t set up for this address. Please use readmood-v2.vercel.app.';
     case 'auth/network-request-failed':
       return 'Network unavailable. Please check your internet connection.';
     case 'auth/requires-recent-login':
@@ -232,9 +239,13 @@ export async function signInWithEmail(email: string, pass: string): Promise<User
   }
 }
 
-export async function signInWithGoogle(): Promise<UserSession> {
+/** Signs in with the ID token from Google's own button, or in Firebase's window without one. */
+export async function signInWithGoogle(idToken?: string): Promise<UserSession> {
   try {
-    const cred = await signInWithPopup(auth, googleProvider).catch(withSecondFactor);
+    const signIn = idToken
+      ? signInWithCredential(auth, GoogleAuthProvider.credential(idToken))
+      : signInWithPopup(auth, googleProvider);
+    const cred = await signIn.catch(withSecondFactor);
     const user = cred.user;
 
     const userRef = doc(db, 'users', user.uid);

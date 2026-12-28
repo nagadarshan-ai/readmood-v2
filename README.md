@@ -181,6 +181,17 @@ E2E_SERVICE_ACCOUNT_FILE=/path/outside/repo/key.json \
 vercel env run -- npm run test:e2e:deployed   # vercel env run supplies the preview-protection token
 ```
 
+### Signing in with Google
+
+The sign-in page shows Google's own button and One Tap (`src/api/googleIdentity.ts`), which use the Google accounts already signed in to the browser. Google asks for the reader's Google password only when that account is signed out there. **Try another way**, or the plain button when Google's script can't load, opens Firebase's window instead.
+
+Each site address must be listed in two places, or that way in fails there:
+
+- Google's button: Google Auth Platform → **Clients** → the web client in `firebase-applet-config.json` (`oAuthClientId`) → **Authorized JavaScript origins**.
+- Firebase's window: Firebase → Authentication → Settings → **Authorized domains**.
+
+`npm run test:e2e:google` checks new, returning and password accounts with a stand-in for Google.
+
 ### Reader data: per-account cache, sync and sign-out
 
 See [docs/READER_DATA.md](docs/READER_DATA.md). Browser check against the emulators: `npm run test:e2e:reader`.

@@ -11,6 +11,7 @@ import { track } from '../api/analytics';
 import { UserSession } from '../api/types';
 import { LANGUAGE_NAMES } from '../../shared/languages.ts';
 import { TermsPrivacyModal } from '../components/TermsPrivacyModal';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { AVOID_TOPIC_MAX, EMAIL_MAX, FAVORITE_BOOK_MAX, PASSWORD_MAX, PROFILE_NAME_MAX } from '../../shared/limits.ts';
 
 interface SignUpPageProps {
@@ -132,7 +133,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
     }
   };
 
-  const handleGoogle = async () => {
+  const handleGoogle = async (idToken?: string) => {
     if (!consent) {
       setErrorMessage('Please confirm the terms and your age to continue.');
       return;
@@ -140,7 +141,7 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      const signedIn = await signInWithGoogle();
+      const signedIn = await signInWithGoogle(idToken);
       let existing = null;
       try {
         existing = await getProfile();
@@ -209,6 +210,8 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
     'block text-xs uppercase tracking-[0.08em] text-[var(--color-muted)] mb-2';
   const inputClass =
     'w-full py-2 bg-transparent border-b border-[var(--color-line)] focus:border-[var(--color-ink)] focus:outline-none text-[var(--color-ink)] text-base placeholder:text-[var(--color-muted)]/50 transition-colors';
+  const googleButton =
+    'w-full min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-[4px] border border-[var(--color-line)] hover:border-[var(--color-ink)] text-sm font-medium text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50';
   const primaryButton =
     'w-full min-h-[44px] py-2.5 px-4 rounded-[4px] bg-[var(--color-ink)] text-[var(--color-paper)] text-sm font-medium hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50';
 
@@ -299,14 +302,14 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({
             </span>
           </label>
 
-          <button
-            type="button"
-            onClick={handleGoogle}
-            disabled={isSubmitting}
-            className="w-full min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-[4px] border border-[var(--color-line)] hover:border-[var(--color-ink)] text-sm font-medium text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            Continue with Google
-          </button>
+          {/* Google's own button can't check the box above, so it appears once that is ticked. */}
+          {consent ? (
+            <GoogleSignInButton onSignIn={handleGoogle} disabled={isSubmitting} className={googleButton} />
+          ) : (
+            <button type="button" onClick={() => handleGoogle()} disabled={isSubmitting} className={googleButton}>
+              Continue with Google
+            </button>
+          )}
 
           <div className="flex items-center gap-3 my-6">
             <div className="flex-1 h-px bg-[var(--color-line)]" />
