@@ -15,6 +15,8 @@ import { adminRouter } from './server/admin/handlers.ts';
 import { eventsHandler } from './server/analytics/handlers.ts';
 import { authEmailHandler } from './server/email/authEmail.ts';
 import { rollupCronHandler } from './server/analytics/cron.ts';
+import { remindersHandler } from './server/reminders/handlers.ts';
+import { remindCronHandler } from './server/reminders/send.ts';
 import { readFile } from 'fs/promises';
 import { guarded } from './server/guard.ts';
 import { transcribeHandler } from './server/transcribe.ts';
@@ -75,6 +77,8 @@ app.all('/api/auth/email', plain(authEmailHandler));
 app.all('/api/csp-report', plain(cspReportHandler));
 app.all('/api/admin/:route', withParams(adminRouter));
 app.all('/api/cron/rollup', plain(rollupCronHandler));
+app.all('/api/reminders', plain(remindersHandler));
+app.all('/api/cron/remind', plain(remindCronHandler));
 
 // Unknown /api paths get a JSON 404 instead of falling through to the SPA.
 app.all('/api/*', (_req: Request, res: Response) => {

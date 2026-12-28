@@ -21,6 +21,10 @@
       "destination": "/api/events?route=auth-email"
     },
     {
+      "source": "/api/reminders",
+      "destination": "/api/events?route=reminders"
+    },
+    {
       "source": "/g/:giftId",
       "destination": "/api/gift-router?route=page&giftId=:giftId"
     },
@@ -174,6 +178,10 @@
     {
       "path": "/api/cron/rollup",
       "schedule": "30 19 * * *"
+    },
+    {
+      "path": "/api/cron/remind",
+      "schedule": "0 14 * * *"
     }
   ]
 }

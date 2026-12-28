@@ -74,6 +74,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 4.3 | Daily page goal | +/− change it; today's progress shown | — |
 | 4.4 | Reading calendar / streak | Days with sessions highlighted; streak correct | — |
 | 4.5 | Mood Memory card | Shows insights once there are enough sessions (see 5) | `shared/moodMemory/*.test.ts` |
+| 4.6 | Daily reading reminder: turn on, change the minutes, turn off (also in Profile) | The browser asks permission and a first notification arrives; the target is kept after a reload; on days with less logged, one notification comes around 8 pm India time | `shared/reminders.test.ts`, `server/reminders/reminders.test.ts` |
 
 ## 5. Mood Memory
 

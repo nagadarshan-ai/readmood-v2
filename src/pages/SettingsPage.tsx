@@ -11,6 +11,7 @@ import {
 import { resizeImageToDataUrl } from '../utils/image';
 import { GenreSelectDropdown } from '../components/GenreSelectDropdown';
 import { MoodMemorySettingsCard } from '../components/MoodMemorySettingsCard';
+import { ReminderCard } from '../components/ReminderCard';
 import { UsageAnalyticsCard } from '../components/UsageAnalyticsCard';
 import {
   LogOut,
@@ -430,6 +431,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </Button>
             </div>
           </div>
+
+          <ReminderCard />
 
           {/* Mood Memory: prompts, explainer, delete mood data */}
           <MoodMemorySettingsCard />

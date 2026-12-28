@@ -93,7 +93,7 @@ async function recordJob(db: Firestore, job: string, data: Record<string, unknow
   await db.collection('stats_meta').doc('jobs').set({ [job]: data }, { merge: true });
 }
 
-export type JobName = 'rollup' | 'purge';
+export type JobName = 'rollup' | 'purge' | 'reminders';
 /** cron = Vercel Cron; manual = an owner pressed "Run rollup now"; backfill = cron URL with ?day=. */
 export type JobTrigger = 'cron' | 'manual' | 'backfill';
 
