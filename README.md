@@ -107,6 +107,12 @@ Each row is an ordinary search, run one at a time and kept on the device for a d
 
 When a book on Currently Reading hasn't been read for 7 days, Discover shows a signed-in reader one card about it: the page they stopped at, their note, and **Log reading** (`src/utils/unfinished.ts`). **Not now** hides reminders for 7 days, and **Stop reminding me** turns them off for that book. The choice is stored on the shelf item (`remindFrom`). It shows only inside ReadMood; no email or notification is sent.
 
+### Evening reading reminder
+
+In Profile or Insights a reader can set a daily target in minutes and turn on a reminder. Vercel Cron calls `GET /api/cron/remind` at 14:00 UTC (the free plan runs it some time in that hour, 7:30 to 8:30 pm in India). It sends one browser notification to each reader who has logged less than their target that day, naming their streak when they have one (`shared/reminders.ts`, `server/reminders/`).
+
+It uses standard Web Push, with no extra service or setting: the key pair is made on first use and kept in `serverKeys/webPush`, and each reader's target and browsers are in `readingReminders/{uid}`. Only the server can read either. Turning it on sends a first notification straight away, which also works on a preview deployment; the evening run happens only in Production. It needs `CRON_SECRET`. An iPhone or iPad allows notifications only after ReadMood is added to the Home Screen. Signing out stops reminders on that device.
+
 ### Step 7: Show the results
 
 If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.

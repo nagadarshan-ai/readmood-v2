@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { ShelfItem, Book, ReadingPlan, ReadingSession } from '../api/types';
 import { ReadingTargetCard } from '../components/ReadingTargetCard';
+import { ReminderCard } from '../components/ReminderCard';
 import { MoodMemoryCard } from '../components/MoodMemoryCard';
 import {
   Trophy,
@@ -158,6 +159,8 @@ export const InsightsPage: React.FC<InsightsPageProps> = () => {
         totalPagesRead={totalPagesRead}
         onSavePlan={handleSavePlan}
       />
+
+      <ReminderCard />
 
       {/* KPI Metric Cards: Books this year, Pages this month read, Current streak, Total reading time */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

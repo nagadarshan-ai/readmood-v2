@@ -43,7 +43,7 @@ const SERVER_ONLY = [
   // gift internals
   'gifts', 'giftDrafts', 'giftClaims', 'giftStats', 'reports', 'adminNotifications',
   // infrastructure
-  'rateLimits',
+  'rateLimits', 'readingReminders', 'serverKeys',
   // anything the rules don't name
   'someFutureCollection',
 ];

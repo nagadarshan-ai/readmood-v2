@@ -30,7 +30,7 @@ export interface Me {
 }
 
 export interface JobRun {
-  job: 'rollup' | 'purge';
+  job: 'rollup' | 'purge' | 'reminders';
   trigger: 'cron' | 'manual' | 'backfill';
   status: 'ok' | 'error';
   startedAt: string;

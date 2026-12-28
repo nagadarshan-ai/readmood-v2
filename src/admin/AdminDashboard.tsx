@@ -590,7 +590,7 @@ const HealthSection: React.FC<{ health: HealthData }> = ({ health }) => {
       </div>
       <div className="rm-chart">
         <h3 className="rm-h3">
-          Recent runs <InfoTip text="Every rollup and clean-up run, newest first: nightly (cron), Run rollup now (manual) or a one-day re-run (backfill). Kept 90 days." />
+          Recent runs <InfoTip text="Every rollup, clean-up and reading reminder run, newest first: nightly (cron), Run rollup now (manual) or a one-day re-run (backfill). Kept 90 days." />
         </h3>
         {health.runs.length ? (
           <DataTable
@@ -598,7 +598,7 @@ const HealthSection: React.FC<{ health: HealthData }> = ({ health }) => {
             head={['Started', 'Job', 'Trigger', 'Day', 'Took', 'Status']}
             rows={health.runs.map((r: JobRun) => [
               when(r.startedAt),
-              r.job === 'rollup' ? 'Rollup' : 'Clean-up',
+              { rollup: 'Rollup', purge: 'Clean-up', reminders: 'Reminders' }[r.job],
               r.trigger,
               r.lastDay ? prettyDay(r.lastDay) : '—',
               r.durationMs >= 1000 ? `${(r.durationMs / 1000).toFixed(1)} s` : `${r.durationMs} ms`,

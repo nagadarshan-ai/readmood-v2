@@ -103,6 +103,12 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 that helped you with a mood. We don’t send them your name, email or account.
               </p>
               <p>
+                <strong>Reading Reminders:</strong> If you turn them on, we store your daily target and the
+                address your browser gives us for notifications. Reminders reach you through your browser
+                maker’s service (such as Google, Apple or Mozilla), encrypted so that only your browser can
+                read them. Turning them off or deleting your account removes that address.
+              </p>
+              <p>
                 <strong>Deletion:</strong> When you delete your account, every shelf item, progress
                 log, and taste card is permanently purged from our servers.
               </p>
