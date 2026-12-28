@@ -44,7 +44,8 @@ The app doesn't need Cloud Storage, which requires the paid Blaze plan. Skip it,
 ## What Sarvam keeps
 
 Recordings made with the Speak button are sent to Sarvam, like the moods readers type. The Listen button sends the
-book's title and the reason shown. Sarvam keeps API data until you
+book's title and the text shown. "Tell me what you read" sends the reader's answers with the book's title and
+author; one recap costs roughly ₹1. Sarvam keeps API data until you
 set a period: choose it in Sarvam under Settings → Workspace → Data policy.
 
 Never commit the service-account key file or put secret keys in this public repo.

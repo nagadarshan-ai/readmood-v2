@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { transcribeRecording, wakeTranscriber } from '../api/transcribe';
 import { stopSpeech } from './speechPlayer';
-import { createPauseDetector } from './voicePause.ts';
+import { createPauseDetector, PAUSE_MS } from './voicePause.ts';
 import { MAX_VOICE_SECONDS } from '../../shared/voice.ts';
 
 type VoiceStatus = 'idle' | 'starting' | 'listening' | 'transcribing';
@@ -20,10 +20,10 @@ const isSupported = () =>
 function microphoneError(err: unknown): string {
   const name = (err as Error)?.name;
   if (name === 'NotAllowedError') {
-    return 'The microphone is blocked. Allow it for ReadMood in your browser settings, or type your mood.';
+    return 'The microphone is blocked. Allow it for ReadMood in your browser settings, or type instead.';
   }
-  if (name === 'NotFoundError') return 'We couldn’t find a microphone. Please type your mood instead.';
-  return 'We couldn’t start the microphone. Please try again, or type your mood.';
+  if (name === 'NotFoundError') return 'We couldn’t find a microphone. Please type instead.';
+  return 'We couldn’t start the microphone. Please try again, or type instead.';
 }
 
 /** A meter for how loud the microphone is right now: 0 is silence, 1 the loudest. */
@@ -41,8 +41,11 @@ function levelMeter(stream: MediaStream) {
   };
 }
 
-/** Records one clip, until `stop`, a pause or the time limit, and passes on what was said as text. `cancel` drops the clip without sending it. */
-export function useVoiceInput(onText: (text: string) => void) {
+/**
+ * Records one clip, until `stop`, a pause of `pauseMs` or the time limit, and passes on what was said as text.
+ * `cancel` drops the clip without sending it.
+ */
+export function useVoiceInput(onText: (text: string) => void, pauseMs = PAUSE_MS) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [secondsLeft, setSecondsLeft] = useState(MAX_VOICE_SECONDS);
   const [error, setError] = useState('');
@@ -94,7 +97,7 @@ export function useVoiceInput(onText: (text: string) => void) {
 
       const endsAt = Date.now() + MAX_VOICE_SECONDS * 1000;
       const meter = levelMeter(stream);
-      const hasPaused = createPauseDetector();
+      const hasPaused = createPauseDetector(pauseMs);
       const timer = setInterval(() => {
         const now = Date.now();
         const left = Math.max(0, Math.ceil((endsAt - now) / 1000));

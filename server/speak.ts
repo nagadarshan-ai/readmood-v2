@@ -1,6 +1,7 @@
 /**
- * POST /api/speak reads a recommended book's title and reason aloud with
- * Sarvam's Bulbul (https://docs.sarvam.ai/api-reference/text-to-speech/convert).
+ * POST /api/speak reads a recommended book's title and reason aloud, or a
+ * reader's recap and its questions, with Sarvam's Bulbul
+ * (https://docs.sarvam.ai/api-reference/text-to-speech/convert).
  * Answers with an MP3. Neither the text nor the audio is stored or logged.
  *
  * Env: SARVAM_API_KEY. Without it POST answers 503.
@@ -37,7 +38,8 @@ const PACE = 0.9;
 const TIMEOUT_MS = 20_000;
 
 const BodySchema = z.object({
-  title: z.string().trim().min(1).max(MAX_SPOKEN_TITLE),
+  /** Read first, with a pause after it. Left out for a question. */
+  title: z.string().trim().max(MAX_SPOKEN_TITLE).optional(),
   reason: z.string().trim().min(1).max(MAX_SPOKEN_REASON),
   /** The reason's `lang` code, when it isn't English. */
   lang: z.string().max(10).optional(),
@@ -98,7 +100,7 @@ export const speakHandler = apiRoute({
     });
 
     // The full stop makes the voice pause after the title.
-    const audio = await speak(`${title.replace(/[.\s]+$/, '')}. ${reason}`, language);
+    const audio = await speak(title ? `${title.replace(/[.\s]+$/, '')}. ${reason}` : reason, language);
     res.setHeader('Content-Type', 'audio/mpeg');
     return res.status(200).send(audio);
   },

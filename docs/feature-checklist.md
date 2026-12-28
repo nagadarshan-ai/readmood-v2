@@ -63,6 +63,7 @@ Mark each row ✅ / ❌ and add the date and commit:
 | 3.8 | History tab / reading calendar | Past sessions by date; previous / next month work | — |
 | 3.9 | Gifted book on shelf | "Gifted by <name>" shown | *e2e* `tests/e2e/gift.e2e.mjs` |
 | 3.10 | Reload the page while on Library | **Known:** returns to Discover (no URL for Library) | — |
+| 3.11 | "Tell me what you read" after saving a session, or on a session in History | Three questions, answered by voice or typing; the last two are about the first answer, in its language; the recap says only what the reader said, is saved with the session, and shows on the book as "Where you left off" with Listen | `server/recap.test.ts`, `shared/recap.test.ts`; *e2e* `tests/e2e/recap.e2e.mjs` |
 
 ## 4. Insights
 

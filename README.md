@@ -107,6 +107,12 @@ Each row is an ordinary search, run one at a time and kept on the device for a d
 
 If fewer than 3 books come back, or the request fails or takes longer than 25 seconds, the app fills the gap from its own catalogue. That catalogue is empty until the new dataset is added, so the reader sees "No books yet", or an error with a Retry button if something failed.
 
+## After reading: "Tell me what you read"
+
+Saving a reading session offers three short questions, which the reader can answer by voice or by typing, in English or an Indian language. The first is always the same. Sarvam 105B writes the other two about the reader's own answer, in the language they used (`server/recap.ts`). It then writes a recap of two or three sentences from their answers only, plus anything they said they were unsure of. Bulbul can read the questions and the recap aloud.
+
+The recap is saved in that session's notes (`shared/recap.ts`), shown in History and on the book in the Library as "Where you left off". If Sarvam doesn't answer, two ordinary questions are asked instead, and the reader can save their own words.
+
 ## In one line
 
 Mood → AI suggests 12 books → Google Books / Open Library check them → filter → Prism checks the match → personalize → show. If anything breaks, the app falls back to its own catalogue, once it has books.

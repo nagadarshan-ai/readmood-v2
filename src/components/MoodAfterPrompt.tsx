@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronRight, Mic, X } from 'lucide-react';
 import { Helped, MoodId } from '../../shared/moodMemory/moods.ts';
 import { updateSessionMood } from '../api/moodMemory';
 import { MoodPicker } from './MoodPicker';
@@ -10,6 +10,8 @@ interface MoodAfterPromptProps {
   sessionId: string | null;
   bookTitle?: string;
   onClose: () => void;
+  /** Opens "Tell me what you read" for this session. */
+  onTellRecap: () => void;
 }
 
 const helpedLabel = (h: Helped) => (h < 0 ? 'Worse' : h > 0 ? 'Better' : 'Same');
@@ -18,7 +20,7 @@ const helpedLabel = (h: Helped) => (h < 0 ? 'Worse' : h > 0 ? 'Better' : 'Same')
  * Shown after a session is saved. The session is already stored, so every
  * choice here is optional and saved in the background — nothing blocks.
  */
-export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, bookTitle, onClose }) => {
+export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, bookTitle, onClose, onTellRecap }) => {
   const [moodAfter, setMoodAfter] = useState<MoodId | null>(null);
   const [helped, setHelped] = useState<Helped | null>(null);
 
@@ -109,6 +111,19 @@ export const MoodAfterPrompt: React.FC<MoodAfterPromptProps> = ({ sessionId, boo
             <span>Better</span>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onTellRecap}
+          className="w-full flex items-center gap-3 p-3 text-left rounded-[10px] bg-[var(--color-ink)] text-[var(--color-paper)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)] focus-visible:ring-offset-2"
+        >
+          <Mic className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold">Tell me what you read</span>
+            <span className="block text-xs opacity-80">Three short questions, so it stays with you.</span>
+          </span>
+          <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        </button>
 
         <div className="flex items-center justify-between pt-2 border-t border-[var(--color-line)]">
           <p className="text-[11px] text-[var(--color-muted)]">Private to you. Turn off in Settings.</p>

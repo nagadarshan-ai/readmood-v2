@@ -109,8 +109,10 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
               <p>
                 <strong>Speaking Your Mood:</strong> If you press Speak, your recording is sent to
                 Sarvam AI, which turns it into text. ReadMood doesn’t keep the recording. If you
-                press Listen, the book’s title and the reason shown are sent to be read aloud. Sarvam AI
-                handles all of this under its own data policy.
+                press Listen, the book’s title and the text shown are sent to be read aloud. If you use
+                “Tell me what you read”, your answers and the book’s title and author are sent too, and
+                it writes your recap from them. ReadMood keeps the recap in your own reading history.
+                Sarvam AI handles all of this under its own data policy.
               </p>
             </>
           )}

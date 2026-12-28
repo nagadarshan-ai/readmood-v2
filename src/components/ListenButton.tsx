@@ -2,8 +2,17 @@ import React, { useEffect } from 'react';
 import { Square, Volume2 } from 'lucide-react';
 import { playSpeech, speechKey, stopSpeech, useSpeech } from './speechPlayer';
 
+interface ListenButtonProps {
+  /** Read first; empty to read only the reason. */
+  title: string;
+  reason: string;
+  lang?: string;
+  /** What is read, for screen readers. By default, why the book fits. */
+  about?: string;
+}
+
 /** Reads a book's title and reason aloud. Tapping again, while it loads or plays, stops it. */
-export const ListenButton: React.FC<{ title: string; reason: string; lang?: string }> = ({ title, reason, lang }) => {
+export const ListenButton: React.FC<ListenButtonProps> = ({ title, reason, lang, about }) => {
   const key = speechKey(title, reason);
   const { status, error } = useSpeech(key);
   const isActive = status !== 'idle';
@@ -20,7 +29,7 @@ export const ListenButton: React.FC<{ title: string; reason: string; lang?: stri
           if (isActive) stopSpeech(key);
           else void playSpeech(title, reason, lang);
         }}
-        aria-label={isActive ? `Stop reading about ${title}` : `Listen to why ${title} fits`}
+        aria-label={isActive ? `Stop reading ${about ?? `about ${title}`}` : `Listen to ${about ?? `why ${title} fits`}`}
         aria-busy={status === 'loading' || undefined}
         className="ml-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full text-xs font-semibold text-[var(--color-ink)] bg-[var(--color-card)] border border-[var(--color-line)] hover:border-[var(--color-ink)]/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)]"
       >

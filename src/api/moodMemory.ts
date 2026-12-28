@@ -95,7 +95,7 @@ function localSessions(): ReadingSession[] {
   return Array.isArray(list) ? list : [];
 }
 
-function patchLocalSession(sessionId: string, patch: (s: ReadingSession) => ReadingSession): void {
+export function patchLocalSession(sessionId: string, patch: (s: ReadingSession) => ReadingSession): void {
   const list = localSessions();
   if (list.length) writeCache('sessions', list.map((s) => (s.id === sessionId ? patch(s) : s)));
 }

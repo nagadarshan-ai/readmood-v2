@@ -96,9 +96,14 @@ describe('POST /api/speak', () => {
     expect(sent()).toMatchObject({ language_code: language, speaker });
   });
 
+  it('reads a recap question on its own, without a title', async () => {
+    expect((await send({ title: '', reason: 'What happened next?' })).status).toBe(200);
+    expect(sent().text).toBe('What happened next?');
+  });
+
   it.each([
     ['nothing', undefined, 400],
-    ['no title', { reason: ENGLISH.reason }, 400],
+    ['no text', { title: ENGLISH.title }, 400],
     ['a reason that is too long', { ...ENGLISH, reason: 'a'.repeat(MAX_SPOKEN_REASON + 1) }, 400],
     ['a language Bulbul does not speak', { title: 'मुनामदन', reason: 'मनलाई शान्त पार्ने कथा।', lang: 'ne' }, 422],
   ])('refuses %s without calling Sarvam', async (_name, body, status) => {

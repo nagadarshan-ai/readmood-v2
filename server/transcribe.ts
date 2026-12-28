@@ -1,5 +1,5 @@
 /**
- * POST /api/transcribe turns a spoken mood into text with Sarvam's Saaras
+ * POST /api/transcribe turns a spoken mood or recap answer into text with Sarvam's Saaras
  * (https://docs.sarvam.ai/api-reference/speech-to-text/transcribe).
  *
  * The body is the recording itself, sent as application/octet-stream because
@@ -21,7 +21,7 @@ const MODEL = 'saaras:v4';
 const TIMEOUT_MS = 20_000;
 
 const unavailable = () =>
-  new HttpError(503, 'Voice isn’t available right now. Please type your mood instead.', 'voice_unavailable');
+  new HttpError(503, 'Voice isn’t available right now. Please type instead.', 'voice_unavailable');
 
 /** The container a browser recorded in, read from the first bytes; null for anything else. */
 export function audioType(audio: Buffer): 'webm' | 'ogg' | 'mp4' | null {
@@ -58,7 +58,7 @@ async function transcribe(audio: Buffer, type: string): Promise<string> {
     throw new HttpError(422, 'We couldn’t read that recording. Please try again.', 'unreadable_audio');
   }
   if (res.status === 429) {
-    throw new HttpError(503, 'Voice is busy right now. Try again in a minute, or type your mood.', 'voice_busy');
+    throw new HttpError(503, 'Voice is busy right now. Try again in a minute, or type instead.', 'voice_busy');
   }
   throw unavailable();
 }
@@ -83,7 +83,7 @@ export const transcribeHandler = apiRoute({
       key: `transcribe:${clientIp(req)}`,
       limit: 30,
       windowSeconds: 600,
-      message: 'Too many recordings. Please wait a few minutes, or type your mood.',
+      message: 'Too many recordings. Please wait a few minutes, or type instead.',
     });
 
     const text = await transcribe(audio as Buffer, type);

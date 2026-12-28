@@ -31,6 +31,9 @@ import { ManualSessionModal } from '../components/ManualSessionModal';
 import { ReadingHistorySection } from '../components/ReadingHistorySection';
 import { AddBookModal } from '../components/AddBookModal';
 import { MoodAfterPrompt } from '../components/MoodAfterPrompt';
+import { RecapDialog } from '../components/RecapDialog';
+import { SavedRecap } from '../components/SavedRecap';
+import { readRecap } from '../../shared/recap.ts';
 import { BeforeMoodField, useBeforeMood } from '../components/MoodPicker';
 import type { SessionMoodInput } from '../api';
 import { NumberField } from '../components/NumberField';
@@ -117,7 +120,9 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
   // Mood Memory: before-mood for the progress modal, after-mood prompt for both save paths.
   const progressBeforeMood = useBeforeMood(Boolean(loggingItem));
-  const [afterPrompt, setAfterPrompt] = useState<{ sessionId: string; bookTitle?: string } | null>(null);
+  const [afterPrompt, setAfterPrompt] = useState<{ session: ReadingSession; book?: Book } | null>(null);
+  /** The session the reader is telling us about. */
+  const [recapFor, setRecapFor] = useState<{ session: ReadingSession; book?: Book } | null>(null);
 
   // Real-time subscription to shelves and sessions
   useEffect(() => {
@@ -182,7 +187,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     const session = await recordReadingSession(data);
     // Only ask "how do you feel now?" if the reader didn't turn prompts off.
     if (progressBeforeMood.promptsEnabled) {
-      setAfterPrompt({ sessionId: session.id, bookTitle: data.book?.title });
+      setAfterPrompt({ session, book: data.book });
     }
   };
 
@@ -225,7 +230,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     setIsSavingLog(false);
     setLoggingItem(null);
     if (session && progressBeforeMood.promptsEnabled) {
-      setAfterPrompt({ sessionId: session.id, bookTitle: loggingItem.book.title });
+      setAfterPrompt({ session, book: loggingItem.book });
     }
   };
 
@@ -313,6 +318,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           catalog={catalog}
           onOpenNewSession={(bookId) => openManualModal(bookId)}
           onDeleteSession={handleDeleteSession}
+          onTellRecap={(session, book) => setRecapFor({ session, book })}
         />
       ) : (
         /* Tab View: Shelves (Currently Reading, Want to Read, Finished) */
@@ -345,6 +351,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
                 const percentage = Math.round((pageReached(item) / (item.totalPages || 300)) * 100);
                 const minutesLogged = countedBookMinutes(item, sessions);
+                // Sessions come newest first.
+                const lastRecap = sessions.map((s) => (s.bookId === item.bookId ? readRecap(s.notes) : null)).find(Boolean);
 
                 return (
                   <div
@@ -477,6 +485,16 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                             </span>
                           )}
                         </div>
+
+                        {/* The last recap, to hear before reading on */}
+                        {lastRecap && item.shelf !== 'want_to_read' && (
+                          <SavedRecap
+                            recap={lastRecap}
+                            bookTitle={book.title}
+                            heading={item.shelf === 'finished' ? 'What you remembered' : 'Where you left off'}
+                            className="mt-3"
+                          />
+                        )}
 
                         {/* Personal Reflection Note */}
                         {item.notes && (
@@ -730,10 +748,16 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
       {/* Mood Memory: "How do you feel now?" after a session is saved */}
       <MoodAfterPrompt
-        sessionId={afterPrompt?.sessionId ?? null}
-        bookTitle={afterPrompt?.bookTitle}
+        sessionId={afterPrompt?.session.id ?? null}
+        bookTitle={afterPrompt?.book?.title}
         onClose={() => setAfterPrompt(null)}
+        onTellRecap={() => {
+          setRecapFor(afterPrompt);
+          setAfterPrompt(null);
+        }}
       />
+
+      {recapFor && <RecapDialog key={recapFor.session.id} {...recapFor} onClose={() => setRecapFor(null)} />}
 
       {/* Add Book to Library Modal */}
       <AddBookModal

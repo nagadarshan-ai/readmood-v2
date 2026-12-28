@@ -11,7 +11,7 @@ What protects ReadMood, how to check it, and what is still to do. Last reviewed 
 | X-Frame-Options | `DENY` | `DENY` | `DENY` |
 | X-Content-Type-Options | `nosniff` | `nosniff` | `nosniff` |
 | Referrer-Policy | `strict-origin-when-cross-origin` (`/auth/action`: `no-referrer`) | `no-referrer` | `strict-origin-when-cross-origin` |
-| Permissions-Policy | microphone for ReadMood itself only (speak your mood); camera, geolocation, payment, usb, interest-cohort off | all off, microphone too | all off, microphone too |
+| Permissions-Policy | microphone for ReadMood itself only (speak your mood or a recap answer); camera, geolocation, payment, usb, interest-cohort off | all off, microphone too | all off, microphone too |
 | Access-Control-Allow-Origin | `https://readmood-v2.vercel.app` (replaces Vercel's default `*`) | — | only for allowed origins (below) |
 
 ### CSP: what it allows
@@ -37,7 +37,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: https://evil.example' https
 Every `/api` function is wrapped by `guarded()`:
 
 - **Origin:** allowed if it is the page's own origin, `https://readmood-v2.vercel.app`, `APP_URL`, this deployment's preview URLs (`VERCEL_URL`, `VERCEL_BRANCH_URL`), or `http://localhost:*` outside production. Any other `Origin` → `403` with no CORS headers. Requests without an `Origin` (same-origin GETs, curl, Vercel Cron) pass.
-- **Body size:** `413` above 16 KB (64 KB for the recommendation pipeline, 2 MB for a voice recording).
+- **Body size:** `413` above 16 KB (64 KB for the recommendation pipeline, 32 KB for a recap, 2 MB for a voice recording).
 - **Errors:** anything unexpected → `500 {"error":"Something went wrong…"}`; never a stack trace or internal message.
 
 | Route | Who | Validation | Rate limit |
@@ -48,6 +48,7 @@ Every `/api` function is wrapped by `guarded()`:
 | `GET /api/transcribe` (wakes the function) | public | — | 60 / 10 min per IP |
 | `GET /api/cover` (book cover for a share card) | public | Google Books, Open Library or ISBN id patterns; it never takes an address, and follows redirects only to the cover sites | 60 / 10 min per IP (per instance) |
 | `POST /api/speak` | public | zod: title and reason length; only the 11 languages Bulbul speaks | 20 / 10 min per IP |
+| `POST /api/recap` ("Tell me what you read") | signed-in | zod: 1 to 3 answers of up to 1,500 characters; answers are not stored or logged | 30 / h per reader |
 | `POST /api/quotes` | public | zod | 30 / 10 min per IP |
 | `POST /api/events` | signed-in (others ignored) | zod | 300 / h per reader (per instance) |
 | `GET /api/events?route=reader-id` | signed-in | — | 30 / h per reader (per instance) |

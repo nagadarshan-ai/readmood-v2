@@ -12,7 +12,7 @@ export const PAUSE_MS = 1_800;
  * it changes; it answers true once there is a long pause after speech. Before
  * any speech, or in a room too loud to tell, it stays false.
  */
-export function createPauseDetector(): (level: number, now: number) => boolean {
+export function createPauseDetector(pauseMs = PAUSE_MS): (level: number, now: number) => boolean {
   let room = Infinity;
   let last: number | null = null;
   let spokenMs = 0;
@@ -25,6 +25,6 @@ export function createPauseDetector(): (level: number, now: number) => boolean {
       spokenMs += elapsed;
       lastSpeechAt = now;
     }
-    return spokenMs >= MIN_SPEECH_MS && now - lastSpeechAt >= PAUSE_MS;
+    return spokenMs >= MIN_SPEECH_MS && now - lastSpeechAt >= pauseMs;
   };
 }
