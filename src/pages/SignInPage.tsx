@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { signInWithEmail, signInWithGoogle, sendPasswordReset } from '../api';
 import { UserSession } from '../api/types';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { EMAIL_MAX, PASSWORD_MAX } from '../../shared/limits.ts';
 
 interface SignInPageProps {
@@ -41,11 +42,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (idToken?: string) => {
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      const session = await signInWithGoogle();
+      const session = await signInWithGoogle(idToken);
       onSuccess(session);
     } catch (err) {
       setErrorMessage((err as Error).message);
@@ -107,14 +108,12 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       {!isForgotMode ? (
         <>
           {/* Google Sign In */}
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
+          <GoogleSignInButton
+            onSignIn={handleGoogleSignIn}
             disabled={isSubmitting}
+            oneTap
             className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-[10px] border border-[var(--color-line)] bg-[var(--color-card)] hover:bg-[var(--color-line)]/30 text-sm font-medium text-[var(--color-ink)] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <span>Continue with Google</span>
-          </button>
+          />
 
           <div className="flex items-center gap-3 my-6">
             <div className="flex-1 h-px bg-[var(--color-line)]" />

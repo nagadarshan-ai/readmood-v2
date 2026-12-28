@@ -20,6 +20,7 @@
     "test:e2e:reader": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/readerData.e2e.mjs\"",
     "test:e2e:log": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/readingLog.e2e.mjs\"",
     "test:e2e:share": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/shareBook.e2e.mjs\"",
+    "test:e2e:google": "firebase emulators:exec --only firestore,auth --project readmood-v2 \"node tests/e2e/googleSignIn.e2e.mjs\"",
     "test:e2e:results": "node tests/e2e/bookResults.e2e.mjs",
     "make-admin": "tsx scripts/make-admin.ts",
     "seed:analytics": "tsx scripts/seed-analytics.ts"
